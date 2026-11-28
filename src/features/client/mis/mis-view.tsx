@@ -196,12 +196,14 @@ export function MisView() {
   const rawDate = get('date');
   const date = rawDate && isValidISODate(rawDate) && rawDate <= today ? rawDate : null;
   const rawFrom = get('from');
-  const from = rawFrom && isValidISODate(rawFrom) && rawFrom < (date ?? today) ? rawFrom : null;
+  const rangeStart = rawFrom && isValidISODate(rawFrom) && rawFrom < (date ?? today) ? rawFrom : null;
   const rawPeriod = get('period');
   const rawKind = get('kind');
   // Daily by default; Custom = a from–to range (older links with period=all open as Daily)
-  const pick: MisPeriod = isPeriod(rawPeriod) && rawPeriod !== 'all' ? rawPeriod : from ? 'range' : 'today';
+  const pick: MisPeriod = isPeriod(rawPeriod) && rawPeriod !== 'all' ? rawPeriod : rangeStart ? 'range' : 'today';
   const custom = pick === 'range';
+  // a start date only applies to Custom: Daily / Monthly / UTD are always for the one picked date
+  const from = custom ? rangeStart : null;
   const kind: MisKind = isKind(rawKind) ? rawKind : 'actual';
 
   const combined = sel.plant === ALL;
@@ -371,7 +373,7 @@ export function MisView() {
                 max={today}
               />
             ) : (
-              <DateNav value={reportDate} onChange={(d) => set({ date: d })} min={minDate} max={today} />
+              <DateNav value={reportDate} onChange={(d) => set({ date: d, from: null })} min={minDate} max={today} />
             )}
           </FilterField>
           <PlantFilters selection={sel} allowAll />
