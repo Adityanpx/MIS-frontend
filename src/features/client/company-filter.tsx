@@ -130,7 +130,7 @@ export function PlantFilters({
   const { types, type, plant, inType, plants } = selection;
   return (
     <>
-      {types.length > 1 && (
+      {types.length > 0 && (
         <FilterField label="Plant type" className="w-full sm:w-[220px]">
           <Select
             size="sm"

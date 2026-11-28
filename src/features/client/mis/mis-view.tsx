@@ -2,7 +2,6 @@
 
 import { keepPreviousData, useQueries } from '@tanstack/react-query';
 import {
-  ArrowUpRight,
   Banknote,
   Download,
   Factory,
@@ -10,7 +9,6 @@ import {
   Gauge,
   HardHat,
   Info,
-  Layers,
   Package,
   Printer,
   ShieldCheck,
@@ -18,6 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
+import { DateNav } from '@/components/date/date-nav';
 import { DateRangePicker } from '@/components/date/date-range-picker';
 import { PageHeader } from '@/components/shell/page-header';
 import { Badge, StatusBadge } from '@/components/ui/badge';
@@ -32,17 +31,7 @@ import { fmtDate, fmtDateTime, fmtMoney0 } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { qk } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
-import {
-  ALL,
-  AppliedFilters,
-  FilterField,
-  PlantFilters,
-  PLANT_TYPE_LABEL,
-  typeShort,
-  usePlantSelection,
-  useQueryState,
-  type AppliedChip,
-} from '../company-filter';
+import { ALL, FilterField, PlantFilters, typeShort, usePlantSelection, useQueryState } from '../company-filter';
 import type { CashBlock as Cash, MisReport, OnePeriod, SafetyRow, SnapshotPeriod, StaffRow } from '../engine-types';
 import { usePlantPdf } from '../pdf';
 import { combineMis, type PlantMis } from './combine';
@@ -62,14 +51,13 @@ const PERIOD_OPTIONS: Array<{ value: MisPeriod; label: string }> = [
   { value: 'today', label: 'Daily' },
   { value: 'mtd', label: 'Monthly (month to date)' },
   { value: 'utd', label: 'Up to date (UTD)' },
-  { value: 'range', label: 'Date range' },
-  { value: 'all', label: 'All periods' },
+  { value: 'range', label: 'Custom (date range)' },
 ];
 const PERIOD_NAME: Record<MisPeriod, string> = {
   today: 'Daily',
   mtd: 'Monthly',
   utd: 'Up to date (UTD)',
-  range: 'Date range',
+  range: 'Custom',
   all: 'All periods',
 };
 const KIND_OPTIONS: Array<{ value: MisKind; label: string }> = [
@@ -211,7 +199,9 @@ export function MisView() {
   const from = rawFrom && isValidISODate(rawFrom) && rawFrom < (date ?? today) ? rawFrom : null;
   const rawPeriod = get('period');
   const rawKind = get('kind');
-  const pick: MisPeriod = isPeriod(rawPeriod) ? rawPeriod : from ? 'range' : 'today';
+  // Daily by default; Custom = a from–to range (older links with period=all open as Daily)
+  const pick: MisPeriod = isPeriod(rawPeriod) && rawPeriod !== 'all' ? rawPeriod : from ? 'range' : 'today';
+  const custom = pick === 'range';
   const kind: MisKind = isKind(rawKind) ? rawKind : 'actual';
 
   const combined = sel.plant === ALL;
@@ -281,44 +271,29 @@ export function MisView() {
   const cash = t?.administrative.cash ?? m?.cash;
   const logsheet = combined ? null : m?.header.logsheet;
   // staff / safety: one period; "All periods" shows the report day
-  const snapPeriod: OnePeriod = period === 'all' ? 'today' : (pers[0] ?? 'today');
+  const snapPeriod: OnePeriod = pers[0] ?? 'today';
   const staff = m ? snapshot<StaffRow>(m.staff, snapPeriod) : undefined;
   const safety = m ? snapshot<SafetyRow>(m.safety, snapPeriod) : undefined;
   const minDate = parts.ok.map((p) => p.mis.header.misStart).sort()[0];
 
-  const goRange = (r: { from: string; to: string }) =>
-    set({
-      date: r.to,
-      from: r.from < r.to ? r.from : null,
-      period: r.from < r.to ? 'range' : period === 'range' ? null : rawPeriod,
-    });
+  /** The dates the picked period covers: Daily = the day, Monthly = month start → day, UTD = MIS start → day. */
+  const coveredFrom = !m
+    ? appliedFrom
+    : period === 'mtd'
+      ? addDays(reportDate, -(m.header.mtdDays - 1))
+      : period === 'utd'
+        ? m.header.misStart
+        : appliedFrom;
 
-  const periodDays = (p: OnePeriod): string => {
-    if (!m) return '';
-    const h = m.header;
-    const n = (days: number, data: number) => `${days} day${days === 1 ? '' : 's'}, ${data} with a logsheet`;
-    if (p === 'today') return fmtDate(reportDate);
-    if (p === 'mtd') return n(h.mtdDays, h.mtdDataDays);
-    if (p === 'utd') return `since ${fmtDate(h.misStart)} · ${n(h.utdDays, h.utdDataDays)}`;
-    return `${rangeLabel ?? ''} · ${n(h.rangeDays ?? 0, h.rangeDataDays ?? 0)}`;
+  const setPeriod = (v: string) => {
+    if (v === 'range') {
+      // start a Custom range on the last 7 days (never before the MIS start)
+      const start = from ?? addDays(reportDate, -6);
+      set({ period: 'range', date: reportDate, from: minDate && start < minDate ? minDate : start });
+    } else set({ period: v === 'today' ? null : v, from: null });
   };
-
-  const chips: AppliedChip[] = [
-    ...(sel.types.length > 1
-      ? [{ label: 'Type', value: sel.type === ALL ? 'All types' : (PLANT_TYPE_LABEL[sel.type] ?? sel.type) }]
-      : []),
-    { label: combined ? 'Plants' : 'Plant', value: combined ? `${label} · combined` : label || '—' },
-    { label: 'Date', value: dateText(appliedFrom, reportDate) },
-    {
-      label: 'Period',
-      value:
-        period === 'all'
-          ? `All · ${pers.map((p) => GROUP_LABEL[p]).join(' · ')}`
-          : `${PERIOD_NAME[period]} · ${periodDays(pers[0] ?? 'today')}`,
-    },
-    { label: 'Standard', value: KIND_NAME[kind] },
-  ];
-  const filtered = !!(get('type') || get('plant') || date || from || rawPeriod || rawKind);
+  const goRange = (r: { from: string; to: string }) =>
+    set({ date: r.to, from: r.from < r.to ? r.from : null, period: r.from < r.to ? 'range' : null });
 
   const snapNote = (s: SnapshotPeriod<unknown>) =>
     s.averaged ? (
@@ -330,7 +305,6 @@ export function MisView() {
     ) : (
       <Note>
         On {fmtDate(reportDate)}
-        {period === 'all' ? ' · pick Monthly, UTD or a range to see period averages' : ''}
         {combined ? ' · plants added together' : ''}
       </Note>
     );
@@ -381,32 +355,26 @@ export function MisView() {
         }
       />
 
-      {/* filters: all dropdowns */}
+      {/* filters: Period → Date(s) → Plant type → Plant → Standard */}
       <Card padded={false} className="no-print mb-3 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+          <FilterField label="Period" className="w-full sm:w-[200px]">
+            <Select size="sm" aria-label="Period" value={pick} onValueChange={setPeriod} options={PERIOD_OPTIONS} />
+          </FilterField>
+          <FilterField label={custom ? 'Dates' : 'Date'}>
+            {custom ? (
+              <DateRangePicker
+                className="w-full justify-between sm:w-auto"
+                value={{ from: from ?? appliedFrom, to: reportDate }}
+                onChange={goRange}
+                min={minDate}
+                max={today}
+              />
+            ) : (
+              <DateNav value={reportDate} onChange={(d) => set({ date: d })} min={minDate} max={today} />
+            )}
+          </FilterField>
           <PlantFilters selection={sel} allowAll />
-          <FilterField label="Dates">
-            <DateRangePicker
-              className="w-full justify-between sm:w-auto"
-              value={{ from: appliedFrom, to: reportDate }}
-              onChange={goRange}
-              min={minDate}
-              max={today}
-            />
-          </FilterField>
-          <FilterField label="Period" className="w-full sm:w-[210px]">
-            <Select
-              size="sm"
-              aria-label="Period"
-              value={period}
-              onValueChange={(v) => set({ period: v === 'today' && !from ? null : v })}
-              options={PERIOD_OPTIONS.map((o) => ({
-                ...o,
-                disabled: o.value === 'range' && !hasRange,
-                hint: o.value === 'range' && !hasRange ? 'pick 2 dates' : undefined,
-              }))}
-            />
-          </FilterField>
           <FilterField label="Standard" className="w-full sm:w-[190px]">
             <Select
               size="sm"
@@ -418,19 +386,14 @@ export function MisView() {
           </FilterField>
         </div>
       </Card>
-      <AppliedFilters
-        className="no-print mb-6 px-1"
-        chips={chips}
-        onReset={
-          filtered
-            ? () => set({ type: null, plant: null, date: null, from: null, period: null, kind: null })
-            : undefined
-        }
-      />
+      <p className="no-print text-ink-500 mb-6 px-1 text-sm">
+        <span className="text-ink-400">{coveredFrom === reportDate ? 'Date' : 'Dates'}:</span>{' '}
+        <span className="text-ink-900 tabular font-semibold">{dateText(coveredFrom, reportDate)}</span>
+      </p>
 
       {/* what a printed page shows in place of the filter bar */}
       <p className="mb-4 hidden text-sm font-semibold print:block">
-        {label} · {dateText(appliedFrom, reportDate)} · {PERIOD_NAME[period]} · {KIND_NAME[kind]}
+        {label} · {dateText(coveredFrom, reportDate)} · {PERIOD_NAME[period]} · {KIND_NAME[kind]}
       </p>
 
       {nothing && (
@@ -460,49 +423,6 @@ export function MisView() {
 
       {m && (
         <div className={cn('space-y-6 transition-opacity duration-300', placeholder && 'opacity-60')}>
-          {combined && (
-            <Card className="break-inside-avoid">
-              <CardHeader
-                title="Plants in this report"
-                icon={<Layers />}
-                subtitle={
-                  <Note>
-                    Totals (flow, power, chemicals, revenue, cash, staff) are added; levels (pH, BOD, COD…) are averaged
-                    across plants. &ldquo;Limit exceeded&rdquo; counts plant-days.
-                  </Note>
-                }
-              />
-              <div className="flex flex-wrap gap-2">
-                {parts.ok.map((p) => (
-                  <button
-                    key={p.plantId}
-                    type="button"
-                    title={`Open the MIS of ${p.plantName} only`}
-                    onClick={() => sel.setPlant(p.plantId)}
-                    className="border-line hover:border-ink-300 group inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-[13px] transition-colors"
-                  >
-                    <span className="text-ink-900 font-medium">{p.plantName}</span>
-                    {p.mis.header.logsheet ? (
-                      <StatusBadge status={p.mis.header.logsheet.status} size="sm" />
-                    ) : (
-                      <Badge tone="warning" size="sm" dot>
-                        No logsheet
-                      </Badge>
-                    )}
-                    <ArrowUpRight className="text-ink-300 group-hover:text-ink-700 size-3.5" />
-                  </button>
-                ))}
-              </div>
-              {(parts.notStarted.length > 0 || parts.failed.length > 0) && (
-                <p className="text-ink-500 mt-3 text-xs">
-                  {parts.notStarted.length > 0 &&
-                    `Not included (MIS not started on ${fmtDate(reportDate)}): ${parts.notStarted.join(', ')}. `}
-                  {parts.failed.length > 0 && `Could not be loaded: ${parts.failed.join(', ')}.`}
-                </p>
-              )}
-            </Card>
-          )}
-
           <Block id="key" title="Key parameters" icon={<Gauge />}>
             <SimpleParamTable rows={key} period={period} kind={kind} hasRange={hasRange} rangeLabel={rangeLabel} />
           </Block>
