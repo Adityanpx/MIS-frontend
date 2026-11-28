@@ -185,7 +185,7 @@ export function PlantCard({ p }: { p: OverviewPlant }) {
               </Link>
             </Button>
             <Button asChild size="sm" variant="secondary">
-              <Link href={`${base}/mis`}>
+              <Link href={`/mis?plant=${p.plantId}`}>
                 <Table2 />
                 MIS
               </Link>

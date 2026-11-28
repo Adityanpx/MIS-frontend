@@ -220,18 +220,18 @@ export function AlertItem({
 export function alertHref(plantId: string, date: string, a: PlantAlert): string | undefined {
   switch (a.kind) {
     case 'lab':
-      return `/plants/${plantId}/mis/${date}#quality`;
+      return `/mis?plant=${plantId}&date=${date}#quality`;
     case 'stock':
-      return `/plants/${plantId}/reports/stock-ledger?item=${encodeURIComponent((a.code ?? '').replace(/_CONSUMED$/, ''))}`;
+      return `/reports/stock-ledger?plant=${plantId}&item=${encodeURIComponent((a.code ?? '').replace(/_CONSUMED$/, ''))}`;
     case 'register':
-      return `/plants/${plantId}/mis/${date}#registers`;
+      return `/mis?plant=${plantId}&date=${date}#registers`;
     case 'cash':
-      return `/plants/${plantId}/reports/cash-book`;
+      return `/reports/cash-book?plant=${plantId}`;
     case 'staff':
     case 'safety':
-      return `/plants/${plantId}/mis/${date}#staff`;
+      return `/mis?plant=${plantId}&date=${date}#staff`;
     case 'param':
-      return a.code ? `/plants/${plantId}/reports/trend?param=${a.code}` : undefined;
+      return a.code ? `/reports/trend?plant=${plantId}&param=${a.code}` : undefined;
     case 'logsheet':
       return `/plants/${plantId}/logsheet`;
     default:

@@ -132,8 +132,8 @@ export function DashboardView() {
             <div className="border-warning-100 bg-warning-50 text-ink-700 flex flex-col gap-3 rounded-2xl border px-4 py-3 text-[13px] sm:flex-row sm:items-center">
               <ClipboardList className="text-warning-500 size-5 shrink-0" />
               <span className="flex-1">
-                No logsheet for {fmtDate(reportDate)}. Today&apos;s values are empty; month-to-date and to-date figures still
-                include every earlier day.
+                No logsheet for {fmtDate(reportDate)}. Today&apos;s values are empty; month-to-date and to-date figures
+                still include every earlier day.
               </span>
               {can('logsheet.edit') && (
                 <Button asChild size="sm" variant="secondary">
@@ -307,26 +307,31 @@ function V11DashboardTabs({ data, plantId }: { data: DashboardData; plantId: str
         </div>
       )}
 
-      {tab === 'chemicals' && (
-        <DashboardCardsV11Grid cards={tabs.chemicals} plantId={plantId} />
-      )}
+      {tab === 'chemicals' && <DashboardCardsV11Grid cards={tabs.chemicals} plantId={plantId} />}
 
       {tab === 'compliance' && (
         <div className="space-y-6">
           {tabs.compliance.lab.inlet.length > 0 && (
             <div>
               <h3 className="text-ink-700 mb-3 text-sm font-semibold">Inlet</h3>
-              <LabTable rows={tabs.compliance.lab.inlet} v11 />
+              <LabTable
+                rows={tabs.compliance.lab.inlet}
+                period="all"
+                kind={data.header.standardsShown === 'bidding' ? 'bidding' : 'actual'}
+              />
             </div>
           )}
           {tabs.compliance.lab.outlet.length > 0 && (
             <div>
               <h3 className="text-ink-700 mb-3 text-sm font-semibold">Outlet</h3>
-              <LabTable rows={tabs.compliance.lab.outlet} v11 />
+              <LabTable
+                rows={tabs.compliance.lab.outlet}
+                period="all"
+                kind={data.header.standardsShown === 'bidding' ? 'bidding' : 'actual'}
+              />
             </div>
           )}
-          {(tabs.compliance.registers.bankGuarantees.length > 0 ||
-            tabs.compliance.registers.insurance.length > 0) && (
+          {(tabs.compliance.registers.bankGuarantees.length > 0 || tabs.compliance.registers.insurance.length > 0) && (
             <RegistersTable registers={tabs.compliance.registers} />
           )}
         </div>
@@ -334,18 +339,12 @@ function V11DashboardTabs({ data, plantId }: { data: DashboardData; plantId: str
 
       {tab === 'administrative' && (
         <div className="grid gap-6 xl:grid-cols-2">
-          {tabs.administrative.staff.length > 0 && (
-            <StaffCard staff={tabs.administrative.staff} />
-          )}
-          {tabs.administrative.cash && (
-            <CashCard cash={tabs.administrative.cash} />
-          )}
+          {tabs.administrative.staff.length > 0 && <StaffCard staff={tabs.administrative.staff} />}
+          {tabs.administrative.cash && <CashCard cash={tabs.administrative.cash} />}
         </div>
       )}
 
-      {tab === 'maintenance' && tabs.maintenance && (
-        <MaintenanceTabSection data={tabs.maintenance} plantId={plantId} />
-      )}
+      {tab === 'maintenance' && tabs.maintenance && <MaintenanceTabSection data={tabs.maintenance} plantId={plantId} />}
     </div>
   );
 }

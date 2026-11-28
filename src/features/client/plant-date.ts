@@ -3,6 +3,7 @@
 import { notFound, useParams, useRouter } from 'next/navigation';
 import { useCallback } from 'react';
 import { isValidISODate, todayIST } from '@/lib/dates';
+import { misHref } from './nav';
 import { usePlant } from './plant-context';
 
 /**
@@ -22,7 +23,8 @@ export function usePlantDate(section: 'dashboard' | 'mis' | 'logsheet') {
     [plant.id, router, section],
   );
   const hrefFor = useCallback(
-    (s: 'dashboard' | 'mis' | 'logsheet', d: string | null) => `/plants/${plant.id}/${s}${d ? `/${d}` : ''}`,
+    (s: 'dashboard' | 'mis' | 'logsheet', d: string | null) =>
+      s === 'mis' ? misHref(plant.id, d) : `/plants/${plant.id}/${s}${d ? `/${d}` : ''}`,
     [plant.id],
   );
   return { date: raw, setDate, hrefFor, min: plant.misStart, max };

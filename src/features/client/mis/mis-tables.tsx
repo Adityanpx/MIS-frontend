@@ -10,9 +10,12 @@ import type {
   BreakdownSummary,
   ChemicalRow,
   Flag,
+  LabKind,
+  LabResult,
   LabRow,
   MaintenanceTabPayload,
   MisReport,
+  OnePeriod,
   ParamRow,
   RegisterRow,
   StandardKind,
@@ -46,11 +49,24 @@ function Events({ n, bad }: { n: number; bad: boolean }) {
 function LabResultChip({
   result,
   flag,
+  plantsExceeded,
+  plantsReporting,
 }: {
-  result: 'WITHIN LIMIT' | 'EXCEEDED LIMIT' | null;
+  result: LabResult;
   flag: Flag;
+  plantsExceeded?: number;
+  plantsReporting?: number;
 }) {
   if (!result) return <span className="text-ink-400">—</span>;
+  const multi = (plantsReporting ?? 0) > 1;
+  const text =
+    result === 'EXCEEDED LIMIT'
+      ? multi
+        ? `Exceeded · ${plantsExceeded}/${plantsReporting} plants`
+        : 'Exceeded'
+      : multi
+        ? `Within · ${plantsReporting} plants`
+        : 'Within';
   return (
     <span
       className={cn(
@@ -58,120 +74,154 @@ function LabResultChip({
         flag === 'bad' ? 'bg-danger-50 text-danger-600' : 'bg-success-50 text-success-600',
       )}
     >
-      {result === 'EXCEEDED LIMIT' ? 'Exceeded' : 'Within'}
+      {text}
     </span>
   );
 }
 
-/**
- * v11=true: show Today/MTD/UTD result columns (STD-06).
- * v11=false (legacy): show single Result column.
- */
-export function LabTable({ rows, v11 = false }: { rows: LabRow[]; v11?: boolean }) {
-  const limit = (r: LabRow) =>
-    [r.min !== null ? `≥ ${fmtNum(r.min, r.decimals)}` : null, r.max !== null ? `≤ ${fmtNum(r.max, r.decimals)}` : null]
-      .filter(Boolean)
-      .join(' · ') || '—';
+/** Limits / results / events of one standard; built from the legacy fields when the API is older. */
+function labKindOf(r: LabRow, k: StandardKind): LabKind {
+  const own = r.standards?.[k];
+  if (own) return own;
+  const res = (result: LabResult | undefined, flag: Flag | undefined) => ({
+    result: result ?? null,
+    flag: flag ?? ('neutral' as Flag),
+  });
+  return {
+    min: r.min,
+    max: r.max,
+    results: {
+      today: res(r.resultToday ?? r.result, r.resultTodayFlag ?? r.resultFlag),
+      mtd: res(r.resultMtd, r.resultMtdFlag),
+      utd: res(r.resultUtd, r.resultUtdFlag),
+      range: res(null, 'neutral'),
+    },
+    events: { today: 0, mtd: r.events.mtd, utd: r.events.utd, range: 0 },
+  };
+}
+const labValueOf = (r: LabRow, p: OnePeriod) =>
+  r.values?.[p] ?? (p === 'today' ? r.act : p === 'mtd' ? r.avg.mtd : p === 'utd' ? r.avg.utd : null);
 
-  if (v11) {
-    return (
-      <MisTableShell minWidth={1060}>
-        <thead>
+const KIND_SHORT: Record<StandardKind, string> = { actual: 'Act', bidding: 'Bid' };
+
+/**
+ * Quality control for the chosen period(s) and standard(s): the value (Daily = the day's result, other periods =
+ * the period average), whether it is within the limit and, for longer periods, on how many days it was not.
+ */
+export function LabTable({
+  rows,
+  period = 'all',
+  kind = 'actual',
+  hasRange = false,
+  rangeLabel,
+}: {
+  rows: LabRow[];
+  period?: MisPeriod;
+  kind?: MisKind;
+  hasRange?: boolean;
+  rangeLabel?: string;
+}) {
+  const pers = periodsOf(period, hasRange);
+  const both = kind === 'both';
+  const kinds: StandardKind[] = both ? ['actual', 'bidding'] : [kind as StandardKind];
+  const limit = (k: LabKind, decimals: number) =>
+    k.varies
+      ? 'Varies by plant'
+      : [k.min !== null ? `≥ ${fmtNum(k.min, decimals)}` : null, k.max !== null ? `≤ ${fmtNum(k.max, decimals)}` : null]
+          .filter(Boolean)
+          .join(' · ') || '—';
+  const heads = (per: OnePeriod) => [
+    { h: per === 'today' ? 'Result' : 'Average', left: false },
+    ...kinds.map((k) => ({ h: both ? `${KIND_SHORT[k]} status` : 'Status', left: true })),
+    ...(per === 'today'
+      ? []
+      : kinds.map((k) => ({ h: both ? `${KIND_SHORT[k]} exceeded (days)` : 'Exceeded (days)', left: false }))),
+  ];
+  const showGroupTitle = pers.length > 1 || pers[0] === 'range';
+  const groupBorder = 'border-l border-line';
+  const width = 320 + kinds.length * 120 + pers.reduce((a, p) => a + heads(p).length * 110, 0);
+  return (
+    <MisTableShell minWidth={Math.max(720, width)}>
+      <thead>
+        {showGroupTitle && (
           <tr>
-            {[
-              { h: 'Parameter', left: true },
-              { h: 'Unit', left: true },
-              { h: 'Limit', left: true },
-              { h: 'Today (act)', left: false },
-              { h: 'Result Today', left: true },
-              { h: 'Avg MTD', left: false },
-              { h: 'Result MTD', left: true },
-              { h: 'Avg UTD', left: false },
-              { h: 'Result UTD', left: true },
-              { h: 'Events MTD', left: false },
-              { h: 'Events UTD', left: false },
-            ].map(({ h, left }, i) => (
-              <th key={h} className={cn(th, i === 0 && stickyCol, left ? 'text-left' : 'text-right')}>
-                {h}
+            <th className={cn(th, stickyCol)} />
+            <th className={th} colSpan={1 + kinds.length} />
+            {pers.map((per) => (
+              <th key={per} colSpan={heads(per).length} className={cn(th, groupBorder, 'text-ink-700 text-center')}>
+                {GROUP_LABEL[per]}
+                {per === 'range' && rangeLabel ? ` · ${rangeLabel}` : ''}
               </th>
             ))}
           </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.code} className="group">
-              <td className={cn(td, stickyCol, 'text-ink-900 group-hover:bg-canvas font-medium')}>{r.name}</td>
-              <td className={cn(td, 'text-ink-500')}>{r.unit}</td>
-              <td className={cn(td, 'text-ink-700')}>{limit(r)}</td>
-              <td className={cn(td, 'text-right font-semibold', (r.resultTodayFlag ?? r.resultFlag) === 'bad' ? 'text-danger-600' : 'text-ink-900')}>
-                {fmtNum(r.act, r.decimals)}
-              </td>
-              <td className={td}><LabResultChip result={r.resultToday ?? r.result ?? null} flag={r.resultTodayFlag ?? r.resultFlag ?? 'neutral'} /></td>
-              <td className={cn(td, 'text-ink-700 text-right')}>{fmtNum(r.avg.mtd, r.decimals)}</td>
-              <td className={td}><LabResultChip result={r.resultMtd ?? null} flag={r.resultMtdFlag ?? 'neutral'} /></td>
-              <td className={cn(td, 'text-ink-700 text-right')}>{fmtNum(r.avg.utd, r.decimals)}</td>
-              <td className={td}><LabResultChip result={r.resultUtd ?? null} flag={r.resultUtdFlag ?? 'neutral'} /></td>
-              <td className={cn(td, 'text-right')}><Events n={r.events.mtd} bad={r.events.flag === 'bad'} /></td>
-              <td className={cn(td, 'text-right')}><Events n={r.events.utd} bad={r.events.flag === 'bad'} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </MisTableShell>
-    );
-  }
-
-  return (
-    <MisTableShell minWidth={860}>
-      <thead>
+        )}
         <tr>
-          {['Parameter', 'Unit', 'Limit', 'Today', 'Result', 'Avg MTD', 'Avg UTD', 'Events MTD', 'Events UTD'].map(
-            (h, i) => (
-              <th key={h} className={cn(th, i === 0 && stickyCol, i < 3 || i === 4 ? 'text-left' : 'text-right')}>
+          <th className={cn(th, stickyCol, 'text-left')}>Parameter</th>
+          <th className={cn(th, 'text-left')}>Unit</th>
+          {kinds.map((k) => (
+            <th key={k} className={cn(th, 'text-left')}>
+              {both ? `${KIND_SHORT[k]} limit` : 'Limit'}
+            </th>
+          ))}
+          {pers.map((per) =>
+            heads(per).map(({ h, left }, i) => (
+              <th key={`${per}-${h}`} className={cn(th, i === 0 && groupBorder, left ? 'text-left' : 'text-right')}>
                 {h}
               </th>
-            ),
+            )),
           )}
         </tr>
       </thead>
       <tbody>
-        {rows.map((r) => (
-          <tr key={r.code} className="group">
-            <td className={cn(td, stickyCol, 'text-ink-900 group-hover:bg-canvas font-medium')}>{r.name}</td>
-            <td className={cn(td, 'text-ink-500')}>{r.unit}</td>
-            <td className={cn(td, 'text-ink-700')}>{limit(r)}</td>
-            <td
-              className={cn(
-                td,
-                'text-right font-semibold',
-                r.resultFlag === 'bad' ? 'text-danger-600' : 'text-ink-900',
-              )}
-            >
-              {fmtNum(r.act, r.decimals)}
-            </td>
-            <td className={td}>
-              {r.result ? (
-                <span
-                  className={cn(
-                    'rounded-md px-2 py-1 text-[11px] font-semibold',
-                    r.resultFlag === 'bad' ? 'bg-danger-50 text-danger-600' : 'bg-success-50 text-success-600',
-                  )}
-                >
-                  {r.result === 'EXCEEDED LIMIT' ? 'Exceeded limit' : 'Within limit'}
-                </span>
-              ) : (
-                <span className="text-ink-400">—</span>
-              )}
-            </td>
-            <td className={cn(td, 'text-ink-700 text-right')}>{fmtNum(r.avg.mtd, r.decimals)}</td>
-            <td className={cn(td, 'text-ink-700 text-right')}>{fmtNum(r.avg.utd, r.decimals)}</td>
-            <td className={cn(td, 'text-right')}>
-              <Events n={r.events.mtd} bad={r.events.flag === 'bad'} />
-            </td>
-            <td className={cn(td, 'text-right')}>
-              <Events n={r.events.utd} bad={r.events.flag === 'bad'} />
+        {rows.map((r) => {
+          const ks = kinds.map((k) => labKindOf(r, k));
+          return (
+            <tr key={r.code} className="group">
+              <td className={cn(td, stickyCol, 'text-ink-900 group-hover:bg-canvas font-medium')}>{r.name}</td>
+              <td className={cn(td, 'text-ink-500')}>{r.unit}</td>
+              {ks.map((k, i) => (
+                <td key={kinds[i]} className={cn(td, k.varies ? 'text-ink-400 italic' : 'text-ink-700')}>
+                  {limit(k, r.decimals)}
+                </td>
+              ))}
+              {pers.map((per) => {
+                const bad = ks.some((k) => k.results[per].flag === 'bad');
+                return [
+                  <td
+                    key={`${per}-v`}
+                    className={cn(
+                      td,
+                      groupBorder,
+                      'text-right font-semibold',
+                      bad ? 'text-danger-600' : 'text-ink-900',
+                    )}
+                  >
+                    {fmtNum(labValueOf(r, per), r.decimals)}
+                  </td>,
+                  ...ks.map((k, i) => (
+                    <td key={`${per}-s-${kinds[i]}`} className={td}>
+                      <LabResultChip {...k.results[per]} />
+                    </td>
+                  )),
+                  ...(per === 'today'
+                    ? []
+                    : ks.map((k, i) => (
+                        <td key={`${per}-e-${kinds[i]}`} className={cn(td, 'text-right')}>
+                          <Events n={k.events[per]} bad />
+                        </td>
+                      ))),
+                ];
+              })}
+            </tr>
+          );
+        })}
+        {rows.length === 0 && (
+          <tr>
+            <td className={cn(td, 'text-ink-400 text-center')} colSpan={99}>
+              No lab parameters.
             </td>
           </tr>
-        ))}
+        )}
       </tbody>
     </MisTableShell>
   );
@@ -234,7 +284,13 @@ export function RegistersTable({ registers }: { registers: MisReport['registers'
 }
 
 /* ------------------------------------------------------------------ staff & safety */
-export function StaffTable({ staff }: { staff: MisReport['staff'] }) {
+export function StaffTable({
+  staff,
+  decimals = 0,
+}: {
+  staff: { rows: MisReport['staff']['rows']; total: Record<string, number> };
+  decimals?: number;
+}) {
   const cols = ['contract', 'vacant', 'present', 'leave', 'absent'] as const;
   return (
     <MisTableShell minWidth={520}>
@@ -261,7 +317,7 @@ export function StaffTable({ staff }: { staff: MisReport['staff'] }) {
                   k === 'absent' && r.absentFlag === 'bad' ? 'text-danger-600 font-semibold' : 'text-ink-700',
                 )}
               >
-                {fmtNum(r[k])}
+                {fmtNum(r[k], decimals)}
               </td>
             ))}
           </tr>
@@ -270,7 +326,7 @@ export function StaffTable({ staff }: { staff: MisReport['staff'] }) {
           <td className={cn(td, 'text-ink-900 border-b-0 font-semibold')}>Total</td>
           {cols.map((k) => (
             <td key={k} className={cn(td, 'text-ink-900 border-b-0 text-right font-semibold')}>
-              {fmtNum(staff.total[k] ?? null)}
+              {fmtNum(staff.total[k] ?? null, decimals)}
             </td>
           ))}
         </tr>
@@ -279,7 +335,13 @@ export function StaffTable({ staff }: { staff: MisReport['staff'] }) {
   );
 }
 
-export function SafetyTable({ safety }: { safety: MisReport['safety'] }) {
+export function SafetyTable({
+  safety,
+  decimals = 0,
+}: {
+  safety: { rows: MisReport['safety']['rows']; total: Record<string, number> };
+  decimals?: number;
+}) {
   return (
     <MisTableShell minWidth={460}>
       <thead>
@@ -296,8 +358,8 @@ export function SafetyTable({ safety }: { safety: MisReport['safety'] }) {
         {safety.rows.map((r) => (
           <tr key={r.item}>
             <td className={cn(td, 'text-ink-900 font-medium')}>{r.item}</td>
-            <td className={cn(td, 'text-ink-700 text-right')}>{fmtNum(r.required)}</td>
-            <td className={cn(td, 'text-ink-700 text-right')}>{fmtNum(r.actual)}</td>
+            <td className={cn(td, 'text-ink-700 text-right')}>{fmtNum(r.required, decimals)}</td>
+            <td className={cn(td, 'text-ink-700 text-right')}>{fmtNum(r.actual, decimals)}</td>
             <td
               className={cn(
                 td,
@@ -305,7 +367,7 @@ export function SafetyTable({ safety }: { safety: MisReport['safety'] }) {
                 r.deficitFlag === 'bad' ? 'text-danger-600 font-semibold' : 'text-ink-700',
               )}
             >
-              {fmtNum(r.deficit)}
+              {fmtNum(r.deficit, decimals)}
             </td>
           </tr>
         ))}
@@ -313,7 +375,7 @@ export function SafetyTable({ safety }: { safety: MisReport['safety'] }) {
           <td className={cn(td, 'text-ink-900 border-b-0 font-semibold')}>Total</td>
           {(['required', 'actual', 'deficit'] as const).map((k) => (
             <td key={k} className={cn(td, 'text-ink-900 border-b-0 text-right font-semibold')}>
-              {fmtNum(safety.total[k] ?? null)}
+              {fmtNum(safety.total[k] ?? null, decimals)}
             </td>
           ))}
         </tr>
@@ -347,15 +409,7 @@ function CriticalityChip({ criticality }: { criticality: BreakdownSummary['criti
   );
 }
 
-function BreakdownTable({
-  rows,
-  title,
-  plantId,
-}: {
-  rows: BreakdownSummary[];
-  title: string;
-  plantId: string;
-}) {
+function BreakdownTable({ rows, title, plantId }: { rows: BreakdownSummary[]; title: string; plantId: string }) {
   if (rows.length === 0) return null;
   const today = new Date().toISOString().slice(0, 10);
   return (
@@ -376,7 +430,10 @@ function BreakdownTable({
         <tbody>
           {rows.map((b) => {
             const startDate = b.startedAt.slice(0, 10);
-            const age = Math.max(0, Math.round((new Date(today).getTime() - new Date(startDate).getTime()) / 86_400_000));
+            const age = Math.max(
+              0,
+              Math.round((new Date(today).getTime() - new Date(startDate).getTime()) / 86_400_000),
+            );
             const overdue = b.expectedRestoreOn && b.expectedRestoreOn < today && b.status !== 'restored';
             return (
               <tr key={b.id} className="group">
@@ -389,7 +446,9 @@ function BreakdownTable({
                   </Link>
                   <span className="text-ink-400 ml-1 text-xs">({b.equipmentCode})</span>
                 </td>
-                <td className={td}><CriticalityChip criticality={b.criticality} /></td>
+                <td className={td}>
+                  <CriticalityChip criticality={b.criticality} />
+                </td>
                 <td className={cn(td, 'text-ink-700')}>{fmtDate(startDate)}</td>
                 <td className={cn(td, 'tabular text-ink-700')}>{age}d</td>
                 <td className={cn(td, 'text-ink-700 max-w-[200px] truncate')}>{b.fault}</td>
@@ -410,13 +469,7 @@ function BreakdownTable({
   );
 }
 
-export function MaintenanceTabSection({
-  data,
-  plantId,
-}: {
-  data: MaintenanceTabPayload;
-  plantId: string;
-}) {
+export function MaintenanceTabSection({ data, plantId }: { data: MaintenanceTabPayload; plantId: string }) {
   const s = data.summary;
   const m = data.metrics;
 
@@ -442,11 +495,21 @@ export function MaintenanceTabSection({
     <div className="space-y-6">
       {/* Summary strip */}
       <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
-        <StatTile label="Open now" value={<span className={s.criticalOpen > 0 ? 'text-danger-600' : ''}>{s.openNow}</span>} sub={s.criticalOpen > 0 ? `${s.criticalOpen} critical` : undefined} />
+        <StatTile
+          label="Open now"
+          value={<span className={s.criticalOpen > 0 ? 'text-danger-600' : ''}>{s.openNow}</span>}
+          sub={s.criticalOpen > 0 ? `${s.criticalOpen} critical` : undefined}
+        />
         <StatTile label="Restored today" value={s.restoredToday} />
         <StatTile label="Downtime MTD (hrs)" value={fmtNum(s.downtimeMtd, 1)} />
-        <StatTile label="Availability MTD" value={s.availabilityMtd !== null ? fmtPct(s.availabilityMtd * 100, 1) : '—'} />
-        <StatTile label="Availability UTD" value={s.availabilityUtd !== null ? fmtPct(s.availabilityUtd * 100, 1) : '—'} />
+        <StatTile
+          label="Availability MTD"
+          value={s.availabilityMtd !== null ? fmtPct(s.availabilityMtd * 100, 1) : '—'}
+        />
+        <StatTile
+          label="Availability UTD"
+          value={s.availabilityUtd !== null ? fmtPct(s.availabilityUtd * 100, 1) : '—'}
+        />
       </div>
 
       {/* Metrics table */}
@@ -492,7 +555,9 @@ export function MaintenanceTabSection({
             <thead>
               <tr>
                 {['Equipment', 'Downtime (hrs)', 'Incidents'].map((h) => (
-                  <th key={h} className={cn(th, 'text-left')}>{h}</th>
+                  <th key={h} className={cn(th, 'text-left')}>
+                    {h}
+                  </th>
                 ))}
               </tr>
             </thead>
@@ -516,9 +581,13 @@ export function MaintenanceTabSection({
 
 export type MisPeriod = 'today' | 'mtd' | 'utd' | 'range' | 'all';
 export type MisKind = StandardKind | 'both';
-type OnePeriod = 'today' | 'mtd' | 'utd' | 'range';
 
-const GROUP_LABEL: Record<OnePeriod, string> = { today: 'Daily', mtd: 'Monthly', utd: 'UTD', range: 'Date range' };
+export const GROUP_LABEL: Record<OnePeriod, string> = {
+  today: 'Daily',
+  mtd: 'Monthly',
+  utd: 'Up to date (UTD)',
+  range: 'Date range',
+};
 
 /** The period groups a filter shows; `range` only exists when a from–to window was picked. */
 export function periodsOf(period: MisPeriod, hasRange: boolean): OnePeriod[] {
@@ -549,10 +618,14 @@ export function SimpleParamTable({
   const pers = periodsOf(period, hasRange);
   const both = kind === 'both';
   const single: StandardKind = both ? 'actual' : kind;
-  const heads = both
-    ? ['Actual', 'Avg / day', 'Bid std', 'Bid var', 'Act std', 'Act var']
-    : ['Standard', 'Actual', 'Variance', 'Avg / day', 'Exceeded (days)'];
-  const span = heads.length;
+  // a day is its own average: the Average column only exists for Monthly / UTD / Range
+  const headsOf = (per: OnePeriod) => {
+    const avg = per === 'today' ? [] : ['Average'];
+    return both
+      ? ['Actual', ...avg, 'Bid std', 'Bid var', 'Act std', 'Act var']
+      : ['Standard', 'Actual', 'Variance', ...avg, 'Limit exceeded (days)'];
+  };
+  const totalCols = pers.reduce((a, p) => a + headsOf(p).length, 0);
   const showGroupTitle = pers.length > 1 || pers[0] === 'range';
   const cell = (r: ParamRow, per: OnePeriod, key: string) => {
     const dp = r.decimals;
@@ -562,35 +635,68 @@ export function SimpleParamTable({
       const bt = b[per] ?? b.today;
       const at = a[per] ?? a.today;
       return [
-        <td key={`${key}-a`} className={cn(td, 'text-ink-900 text-right font-semibold')}>{fmtNum(at.act, dp)}</td>,
-        <td key={`${key}-v`} className={cn(td, 'text-ink-700 text-right')}>{fmtNum(a.avg?.[per] ?? null, dp)}</td>,
-        <td key={`${key}-bs`} className={cn(td, 'text-ink-500 text-right')}>{fmtNum(bt.std, dp)}</td>,
-        <td key={`${key}-bv`} className={cn(td, 'text-right font-medium', flagText[bt.varFlag])}>{signed(bt.var, dp)}</td>,
-        <td key={`${key}-as`} className={cn(td, 'text-ink-500 text-right')}>{fmtNum(at.std, dp)}</td>,
-        <td key={`${key}-av`} className={cn(td, 'text-right font-medium', flagText[at.varFlag])}>{signed(at.var, dp)}</td>,
+        <td key={`${key}-a`} className={cn(td, 'border-line text-ink-900 border-l text-right font-semibold')}>
+          {fmtNum(at.act, dp)}
+        </td>,
+        ...(per === 'today'
+          ? []
+          : [
+              <td key={`${key}-v`} className={cn(td, 'text-ink-700 text-right')}>
+                {fmtNum(a.avg?.[per] ?? null, dp)}
+              </td>,
+            ]),
+        <td key={`${key}-bs`} className={cn(td, 'text-ink-500 text-right')}>
+          {fmtNum(bt.std, dp)}
+        </td>,
+        <td key={`${key}-bv`} className={cn(td, 'text-right font-medium', flagText[bt.varFlag])}>
+          {signed(bt.var, dp)}
+        </td>,
+        <td key={`${key}-as`} className={cn(td, 'text-ink-500 text-right')}>
+          {fmtNum(at.std, dp)}
+        </td>,
+        <td key={`${key}-av`} className={cn(td, 'text-right font-medium', flagText[at.varFlag])}>
+          {signed(at.var, dp)}
+        </td>,
       ];
     }
     const k = perKindOf(r, single);
     const t = k[per] ?? k.today;
     const exceeded = k.exceed?.[per] ?? 0;
     return [
-      <td key={`${key}-s`} className={cn(td, 'text-ink-500 text-right')}>{fmtNum(t.std, dp)}</td>,
-      <td key={`${key}-a`} className={cn(td, 'text-ink-900 text-right font-semibold')}>{fmtNum(t.act, dp)}</td>,
-      <td key={`${key}-v`} className={cn(td, 'text-right font-medium', flagText[t.varFlag])}>{signed(t.var, dp)}</td>,
-      <td key={`${key}-g`} className={cn(td, 'text-ink-700 text-right')}>{fmtNum(k.avg?.[per] ?? null, dp)}</td>,
-      <td key={`${key}-e`} className={cn(td, 'text-right font-medium', exceeded > 0 ? 'text-danger-600' : 'text-ink-500')}>{exceeded}</td>,
+      <td key={`${key}-s`} className={cn(td, 'border-line text-ink-500 border-l text-right')}>
+        {fmtNum(t.std, dp)}
+      </td>,
+      <td key={`${key}-a`} className={cn(td, 'text-ink-900 text-right font-semibold')}>
+        {fmtNum(t.act, dp)}
+      </td>,
+      <td key={`${key}-v`} className={cn(td, 'text-right font-medium', flagText[t.varFlag])}>
+        {signed(t.var, dp)}
+      </td>,
+      ...(per === 'today'
+        ? []
+        : [
+            <td key={`${key}-g`} className={cn(td, 'text-ink-700 text-right')}>
+              {fmtNum(k.avg?.[per] ?? null, dp)}
+            </td>,
+          ]),
+      <td
+        key={`${key}-e`}
+        className={cn(td, 'text-right font-medium', exceeded > 0 ? 'text-danger-600' : 'text-ink-500')}
+      >
+        {exceeded}
+      </td>,
     ];
   };
   const groupBorder = 'border-l border-line';
   return (
-    <MisTableShell minWidth={Math.max(760, 260 + pers.length * span * 84)}>
+    <MisTableShell minWidth={Math.max(760, 260 + totalCols * 96)}>
       <thead>
         {showGroupTitle && (
           <tr>
             <th className={cn(th, stickyCol)} />
             <th className={th} />
             {pers.map((per) => (
-              <th key={per} colSpan={span} className={cn(th, groupBorder, 'text-center text-ink-700')}>
+              <th key={per} colSpan={headsOf(per).length} className={cn(th, groupBorder, 'text-ink-700 text-center')}>
                 {GROUP_LABEL[per]}
                 {per === 'range' && rangeLabel ? ` · ${rangeLabel}` : ''}
               </th>
@@ -602,7 +708,7 @@ export function SimpleParamTable({
           <th className={cn(th, stickyCol, 'text-left')}>Parameter</th>
           <th className={cn(th, 'text-left')}>Unit</th>
           {pers.map((per) =>
-            heads.map((h, i) => (
+            headsOf(per).map((h, i) => (
               <th key={`${per}-${h}`} className={cn(th, 'text-right', i === 0 && groupBorder)}>
                 {h}
               </th>
@@ -620,7 +726,14 @@ export function SimpleParamTable({
               <td className={cn(td, 'text-ink-500')}>{r.unit}</td>
               {pers.map((per) => cell(r, per, `${r.code}-${per}`))}
               {chemicals && (
-                <td className={cn(td, groupBorder, 'text-right font-semibold', c.balanceFlag === 'bad' ? 'text-danger-600' : 'text-ink-900')}>
+                <td
+                  className={cn(
+                    td,
+                    groupBorder,
+                    'text-right font-semibold',
+                    c.balanceFlag === 'bad' ? 'text-danger-600' : 'text-ink-900',
+                  )}
+                >
                   {fmtNum(c.balance, r.decimals)}
                 </td>
               )}
@@ -629,7 +742,7 @@ export function SimpleParamTable({
         })}
         {rows.length === 0 && (
           <tr>
-            <td className={cn(td, 'text-ink-400 text-center')} colSpan={2 + pers.length * span + (chemicals ? 1 : 0)}>
+            <td className={cn(td, 'text-ink-400 text-center')} colSpan={2 + totalCols + (chemicals ? 1 : 0)}>
               Nothing to show.
             </td>
           </tr>

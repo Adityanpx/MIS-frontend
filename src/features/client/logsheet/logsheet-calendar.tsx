@@ -12,25 +12,25 @@ import {
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Donut } from '@/components/charts/donut';
 import { C } from '@/components/charts/theme';
 import { StatCard } from '@/components/data/stat-card';
-import { MonthNav } from '@/components/date/date-nav';
 import { PageHeader } from '@/components/shell/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { EmptyState, ProgressBar, Skeleton } from '@/components/ui/misc';
 import { Tooltip } from '@/components/ui/popover';
+import { Select } from '@/components/ui/select';
 import { errorMessage } from '@/lib/api';
-import { todayIST } from '@/lib/dates';
+import { addDays, endOfMonth, todayIST } from '@/lib/dates';
 import { fmtDate, fmtDateTime, fmtDay, fmtPct } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { weekday } from '../engine-ui';
 import { usePlantDate } from '../plant-date';
 import { usePlant } from '../plant-context';
 import { ImportDialog } from './import-dialog';
-import { useLogCalendar } from './queries';
+import { useLogCalendarAll } from './queries';
 import { BLOCK_REASON_TEXT, type CalendarDay, type DayStatus } from './types';
 
 export const DAY_STYLE: Record<DayStatus, { tile: string; dot: string; label: string }> = {
@@ -58,6 +58,8 @@ export const DAY_STYLE: Record<DayStatus, { tile: string; dot: string; label: st
 };
 const DONE: DayStatus[] = ['submitted', 'corrected', 'checked', 'verified'];
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/** Same cap as the API (CAL-ALL): ~6 years of days in one request. */
+const HISTORY_MAX_DAYS = 2300;
 
 function DayTile({ d, href, today }: { d: CalendarDay; href: string | null; today: boolean }) {
   const s = DAY_STYLE[d.status];
@@ -112,24 +114,90 @@ function DayTile({ d, href, today }: { d: CalendarDay; href: string | null; toda
   );
 }
 
-/** The logsheet month: who submitted what, what is missing, and where to continue (LOG-01/02). */
+/** "Nov-2026" for a YYYY-MM month. */
+const monthTitle = (m: string) => fmtDate(`${m}-01`).replace(/^\d{1,2}-/, '');
+
+interface MonthGroup {
+  month: string;
+  days: CalendarDay[];
+  done: number;
+  due: number;
+  missing: number;
+}
+
+/** One month of the history: sticky title with its own score, then the Mon–Sun grid. */
+function MonthSection({ g, today, hrefFor }: { g: MonthGroup; today: string; hrefFor: (d: string) => string }) {
+  const lead = (new Date(`${g.month}-01T00:00:00Z`).getUTCDay() + 6) % 7;
+  const pct = g.due ? g.done / g.due : 1;
+  return (
+    <section id={`m-${g.month}`} className="scroll-mt-2">
+      <div className="bg-surface/95 sticky top-0 z-[2] flex items-center justify-between gap-3 py-2.5 backdrop-blur">
+        <h3 className="text-ink-900 text-sm font-semibold">{monthTitle(g.month)}</h3>
+        <div className="flex items-center gap-3">
+          {g.missing > 0 && <span className="text-danger-600 text-xs font-medium">{g.missing} missing</span>}
+          <span className="text-ink-500 tabular text-xs">
+            {g.done}/{g.due} submitted
+          </span>
+          <ProgressBar
+            className="hidden w-20 sm:block"
+            value={g.done}
+            max={Math.max(g.due, 1)}
+            tone={pct >= 1 ? 'success' : g.missing ? 'warning' : 'brand'}
+            height={5}
+          />
+        </div>
+      </div>
+      <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
+        {Array.from({ length: lead }, (_, i) => (
+          <div key={`e${i}`} />
+        ))}
+        {g.days.map((d) => {
+          const open = d.status !== 'future' && d.status !== 'not_allowed';
+          return <DayTile key={d.date} d={d} today={d.date === today} href={open ? hrefFor(d.date) : null} />;
+        })}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The logsheet history (LOG-01/02): every day since the MIS start, newest month first, in one scrolling list —
+ * who submitted what, what is missing, and where to continue. "Jump to month" scrolls to any month.
+ */
 export function LogsheetCalendar() {
   const { plant, can } = usePlant();
   const pd = usePlantDate('logsheet');
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
-  const fallback = (pd.max < plant.misStart ? plant.misStart : pd.max).slice(0, 7);
-  const qMonth = sp.get('month');
-  const month = qMonth && /^\d{4}-\d{2}$/.test(qMonth) ? qMonth : fallback;
-  const q = useLogCalendar(plant.id, month);
   const today = todayIST();
   const [importOpen, setImportOpen] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
 
-  const setMonth = (m: string) => router.replace(`${pathname}?month=${m}`, { scroll: false });
+  // whole history: MIS start → end of the current (or last O&M) month
+  const to = endOfMonth(pd.max < plant.misStart ? plant.misStart : pd.max);
+  const earliest = addDays(to, -(HISTORY_MAX_DAYS - 1));
+  const from = plant.misStart < earliest ? earliest : plant.misStart;
+  const q = useLogCalendarAll(plant.id, from, to);
+
+  const groups = useMemo<MonthGroup[]>(() => {
+    const m = new Map<string, CalendarDay[]>();
+    for (const d of q.data ?? []) {
+      const k = d.date.slice(0, 7);
+      m.set(k, [...(m.get(k) ?? []), d]);
+    }
+    return [...m.entries()]
+      .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+      .map(([month, days]) => {
+        const count = (st: DayStatus[]) => days.filter((d) => st.includes(d.status)).length;
+        const done = count(DONE);
+        const missing = count(['missing']);
+        return { month, days, done, missing, due: done + missing + count(['draft', 'returned']) };
+      });
+  }, [q.data]);
 
   const stats = useMemo(() => {
-    const days = q.data?.days ?? [];
+    const days = q.data ?? [];
     const count = (st: DayStatus[]) => days.filter((d) => st.includes(d.status)).length;
     const done = count(DONE);
     const missing = count(['missing']);
@@ -138,20 +206,51 @@ export function LogsheetCalendar() {
     return { done, missing, drafts, due, corrected: count(['corrected']), pct: due ? done / due : 0 };
   }, [q.data]);
 
-  const attention = (q.data?.days ?? []).filter(
-    (d) => d.status === 'missing' || d.status === 'draft' || d.status === 'returned',
-  );
-  const continueDay = attention.find((d) => d.status === 'draft') ?? attention.at(-1);
-  const lead = q.data ? (new Date(`${month}-01T00:00:00Z`).getUTCDay() + 6) % 7 : 0;
+  // newest first: what to do now is at the top
+  const attention = (q.data ?? [])
+    .filter((d) => d.status === 'missing' || d.status === 'draft' || d.status === 'returned')
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
+  const continueDay = attention.find((d) => d.status === 'draft') ?? attention[0];
+
+  const jump = (month: string) => {
+    const el = scroller.current?.querySelector<HTMLElement>(`#m-${month}`);
+    if (el && scroller.current) scroller.current.scrollTo({ top: el.offsetTop - 8, behavior: 'smooth' });
+    router.replace(`${pathname}?month=${month}`, { scroll: false });
+  };
+
+  // ?month= (links, "back" from a day): open the history at that month
+  const qMonth = sp.get('month');
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (jumped.current || !qMonth || groups.length === 0) return;
+    const el = scroller.current?.querySelector<HTMLElement>(`#m-${qMonth}`);
+    if (el && scroller.current) scroller.current.scrollTop = el.offsetTop - 8;
+    jumped.current = true;
+  }, [qMonth, groups.length]);
 
   return (
     <>
       <PageHeader
         title="Daily logsheet"
-        subtitle={`${plant.name} · one logsheet per day, saved as you type`}
+        subtitle={`${plant.name} · every day since ${fmtDate(from)} · saved as you type`}
         actions={
           <>
-            <MonthNav value={month} onChange={setMonth} min={plant.misStart} max={pd.max} />
+            {groups.length > 1 && (
+              <div className="w-44">
+                <Select
+                  size="sm"
+                  aria-label="Jump to month"
+                  value={undefined}
+                  placeholder="Jump to month"
+                  onValueChange={jump}
+                  options={groups.map((g) => ({
+                    value: g.month,
+                    label: monthTitle(g.month),
+                    hint: g.missing ? `${g.missing} missing` : undefined,
+                  }))}
+                />
+              </div>
+            )}
             {can('logsheet.edit') && (
               <Button variant="secondary" onClick={() => setImportOpen(true)}>
                 <FileSpreadsheet />
@@ -178,7 +277,7 @@ export function LogsheetCalendar() {
           iconTone="success"
           value={stats.done}
           loading={q.isLoading}
-          caption={`of ${stats.due} days due this month`}
+          caption={`of ${stats.due} days due since ${fmtDate(from)}`}
         />
         <StatCard
           title="Missing"
@@ -202,6 +301,7 @@ export function LogsheetCalendar() {
           value={stats.pct * 100}
           format={(n) => fmtPct(n, 0)}
           loading={q.isLoading}
+          caption="since the MIS start"
           footer={
             <ProgressBar
               value={stats.done}
@@ -216,8 +316,8 @@ export function LogsheetCalendar() {
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Card>
           <CardHeader
-            title="Month at a glance"
-            subtitle="Click a day to open its logsheet"
+            title="All days"
+            subtitle={`${groups.length} month${groups.length === 1 ? '' : 's'} · newest first · scroll for older days`}
             action={
               <div className="hidden flex-wrap gap-3 md:flex">
                 {(['submitted', 'corrected', 'draft', 'missing', 'future'] as DayStatus[]).map((st) => (
@@ -232,47 +332,55 @@ export function LogsheetCalendar() {
           {q.isError ? (
             <EmptyState
               icon={<AlertCircle />}
-              title="Could not load the calendar"
+              title="Could not load the logsheet history"
               description={errorMessage(q.error)}
+              action={<Button onClick={() => void q.refetch()}>Try again</Button>}
             />
           ) : (
-            <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
-              {WEEK.map((w) => (
-                <div key={w} className="text-ink-400 pb-1 text-center text-[11px] font-medium tracking-wider uppercase">
-                  {w}
-                </div>
-              ))}
-              {q.isLoading ? (
-                Array.from({ length: 35 }, (_, i) => (
-                  <Skeleton key={i} className="rounded-inner h-[76px] sm:h-[92px]" />
-                ))
-              ) : (
-                <>
-                  {Array.from({ length: lead }, (_, i) => (
-                    <div key={`e${i}`} />
-                  ))}
-                  {q.data!.days.map((d, i) => {
-                    const open = d.status !== 'future' && d.status !== 'not_allowed';
-                    return (
-                      <motion.div
-                        key={d.date}
-                        initial={{ opacity: 0, scale: 0.92 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ duration: 0.3, delay: i * 0.012 }}
-                      >
-                        <DayTile d={d} today={d.date === today} href={open ? pd.hrefFor('logsheet', d.date) : null} />
-                      </motion.div>
-                    );
-                  })}
-                </>
-              )}
-            </div>
+            <>
+              <div className="border-line grid grid-cols-7 gap-1.5 border-b pb-2 sm:gap-2.5">
+                {WEEK.map((w) => (
+                  <div key={w} className="text-ink-400 text-center text-[11px] font-medium tracking-wider uppercase">
+                    {w}
+                  </div>
+                ))}
+              </div>
+              <div
+                ref={scroller}
+                className="scrollbar-thin relative -mr-2 max-h-[min(72vh,760px)] space-y-6 overflow-y-auto pr-2 pb-2"
+              >
+                {q.isLoading ? (
+                  <div className="grid grid-cols-7 gap-1.5 pt-10 sm:gap-2.5">
+                    {Array.from({ length: 35 }, (_, i) => (
+                      <Skeleton key={i} className="rounded-inner h-[76px] sm:h-[92px]" />
+                    ))}
+                  </div>
+                ) : (
+                  groups.map((g, i) => (
+                    <motion.div
+                      key={g.month}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.3, delay: Math.min(i, 3) * 0.06 }}
+                    >
+                      <MonthSection g={g} today={today} hrefFor={(d) => pd.hrefFor('logsheet', d)} />
+                    </motion.div>
+                  ))
+                )}
+                {!q.isLoading && groups.length > 0 && (
+                  <p className="text-ink-400 pt-2 text-center text-xs">
+                    MIS started on {fmtDate(plant.misStart)}
+                    {from > plant.misStart ? ` · showing the last ${HISTORY_MAX_DAYS} days` : ''}
+                  </p>
+                )}
+              </div>
+            </>
           )}
         </Card>
 
-        <div className="space-y-6">
+        <div className="space-y-6 lg:sticky lg:top-6">
           <Card>
-            <CardHeader title="This month" subtitle={`${stats.done} of ${stats.due} days complete`} />
+            <CardHeader title="Since MIS start" subtitle={`${stats.done} of ${stats.due} days complete`} />
             {q.isLoading ? (
               <Skeleton className="mx-auto size-[170px] rounded-full" />
             ) : (
@@ -293,18 +401,18 @@ export function LogsheetCalendar() {
           <Card>
             <CardHeader
               title="Needs attention"
-              subtitle={attention.length ? `${attention.length} day(s)` : 'All caught up'}
+              subtitle={attention.length ? `${attention.length} day(s) · newest first` : 'All caught up'}
             />
             {attention.length === 0 ? (
               <EmptyState
                 compact
                 icon={<CheckCircle2 />}
                 title="Nothing pending"
-                description="Every open day of this month has a logsheet."
+                description="Every open day since the MIS start has a logsheet."
               />
             ) : (
-              <ul className="space-y-1.5">
-                {attention.slice(0, 8).map((d) => (
+              <ul className="scrollbar-thin -mr-2 max-h-[360px] space-y-1.5 overflow-y-auto pr-2">
+                {attention.map((d) => (
                   <li key={d.date}>
                     <Link
                       href={pd.hrefFor('logsheet', d.date)}

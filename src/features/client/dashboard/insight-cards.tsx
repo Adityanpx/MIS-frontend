@@ -93,7 +93,7 @@ export function ComplianceCard({ summary, plantId }: { summary: DashboardSummary
         }
         action={
           <Button asChild size="sm" variant="secondary">
-            <Link href={`/plants/${plantId}/reports/lab-compliance`}>Show details</Link>
+            <Link href={`/reports/lab-compliance?plant=${plantId}`}>Show details</Link>
           </Button>
         }
       />

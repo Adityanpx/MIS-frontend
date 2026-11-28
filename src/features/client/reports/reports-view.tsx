@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import {
   BarChart3,
@@ -26,10 +26,18 @@ import { PageHeader } from '@/components/shell/page-header';
 import { Card, CardHeader } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/misc';
 import { Select } from '@/components/ui/select';
-import { Segmented } from '@/components/ui/tabs';
 import { fmtCompact, fmtDate, fmtDay, fmtMoney0, fmtNum } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { REPORTS } from '../nav';
+import {
+  AppliedFilters,
+  FilterField,
+  PLANT_TYPE_LABEL,
+  PlantFilters,
+  usePlantSelection,
+  useQueryState,
+  type AppliedChip,
+} from '../company-filter';
+import { REPORTS, reportHref } from '../nav';
 import { usePlant } from '../plant-context';
 import {
   ExportButtons,
@@ -53,34 +61,64 @@ const META: Record<Slug, { icon: LucideIcon; text: string }> = {
 };
 
 /** Header shared by the 7 reports: title, report switcher, filters and Excel/PDF. */
+/** Changing plant keeps the dates but drops picks that belong to the old plant (parameters, stock item). */
+const PLANT_SCOPED = { params: null, param: null, item: null };
+
+/** Type + Plant dropdowns of every report page, and the "Showing" chips for them. */
+function usePlantFilter() {
+  const sel = usePlantSelection({ allowAll: false });
+  const { plant } = usePlant();
+  const filters = (
+    <PlantFilters
+      selection={sel}
+      allowAll={false}
+      onTypeChange={(t) => sel.setType(t, PLANT_SCOPED)}
+      onPlantChange={(id) => sel.setPlant(id, PLANT_SCOPED)}
+    />
+  );
+  const chips: AppliedChip[] = [
+    ...(sel.types.length > 1 && sel.type !== 'all'
+      ? [{ label: 'Type', value: PLANT_TYPE_LABEL[sel.type] ?? sel.type }]
+      : []),
+    { label: 'Plant', value: `${plant.name} · ${plant.code}` },
+  ];
+  return { filters, chips, sel };
+}
+
 function Shell({
   slug,
   filters,
+  applied,
   query,
   ready = true,
   children,
 }: {
   slug: Slug;
   filters: ReactNode;
+  /** What the report below is for, besides the plant ("Showing: Dates …, Item …"). */
+  applied: AppliedChip[];
   query: Query;
   ready?: boolean;
   children: ReactNode;
 }) {
   const { plant } = usePlant();
+  const pf = usePlantFilter();
+  const { get } = useQueryState();
+  const type = get('type');
   const r = REPORTS.find((x) => x.slug === slug)!;
   return (
     <>
       <PageHeader
         title={r.label}
         subtitle={`${plant.name} · ${META[slug].text}`}
-        crumbs={[{ label: 'Reports', href: `/plants/${plant.id}/reports` }, { label: r.label }]}
+        crumbs={[{ label: 'Reports', href: reportHref(null, plant.id, type) }, { label: r.label }]}
         actions={<ExportButtons slug={slug} query={query} disabled={!ready} />}
       />
       <div className="scrollbar-none -mx-4 mb-5 flex gap-2 overflow-x-auto px-4">
         {REPORTS.map((x) => (
           <Link
             key={x.slug}
-            href={`/plants/${plant.id}/reports/${x.slug}`}
+            href={reportHref(x.slug, plant.id, type)}
             className={cn(
               'inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 text-[13px] font-medium transition-colors',
               x.slug === slug
@@ -92,9 +130,13 @@ function Shell({
           </Link>
         ))}
       </div>
-      <Card padded={false} className="mb-6 flex flex-wrap items-center gap-3 p-4">
-        {filters}
+      <Card padded={false} className="mb-3 p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+          {pf.filters}
+          {filters}
+        </div>
       </Card>
+      <AppliedFilters className="mb-6 px-1" chips={[...pf.chips, ...applied]} />
       <div className="space-y-6">{children}</div>
     </>
   );
@@ -108,6 +150,8 @@ function PickFirst({ text }: { text: string }) {
     </Card>
   );
 }
+
+const fmtMonth = (m: string) => fmtDate(`${m}-01`).replace(/^\d{1,2}-/, '');
 
 const num = (v: unknown) => (typeof v === 'number' ? v : v === null || v === undefined || v === '' ? null : Number(v));
 
@@ -139,27 +183,37 @@ function Monthly() {
       slug="monthly"
       query={query}
       ready={params.length > 0}
+      applied={[
+        { label: 'Month', value: fmtMonth(month) },
+        {
+          label: 'Parameters',
+          value: params.map((p) => opts.find((o) => o.value === p)?.label ?? p).join(', ') || '—',
+        },
+      ]}
       filters={
         <>
-          <MonthNav value={month} onChange={(m) => set({ month: m })} min={min} max={max} />
-          <div className="flex flex-wrap gap-1.5">
-            {opts.map((o) => (
-              <button
-                key={o.value}
-                type="button"
-                onClick={() => toggle(o.value)}
-                className={cn(
-                  'h-8 rounded-full border px-3 text-xs font-medium transition-colors',
-                  params.includes(o.value)
-                    ? 'border-brand-500 bg-brand-50 text-brand-600'
-                    : 'border-line text-ink-600 hover:border-ink-300',
-                )}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
-          <span className="text-ink-400 text-xs">up to 4</span>
+          <FilterField label="Month">
+            <MonthNav value={month} onChange={(m) => set({ month: m })} min={min} max={max} />
+          </FilterField>
+          <FilterField label="Parameters (up to 4)" className="min-w-0 flex-1">
+            <div className="flex flex-wrap gap-1.5">
+              {opts.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  onClick={() => toggle(o.value)}
+                  className={cn(
+                    'h-8 rounded-full border px-3 text-xs font-medium transition-colors',
+                    params.includes(o.value)
+                      ? 'border-brand-500 bg-brand-50 text-brand-600'
+                      : 'border-line text-ink-600 hover:border-ink-300',
+                  )}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </FilterField>
         </>
       }
     >
@@ -212,20 +266,35 @@ function Custom() {
     <Shell
       slug="custom"
       query={query}
+      applied={[
+        { label: 'Dates', value: `${fmtDate(range.from)} – ${fmtDate(range.to)}` },
+        {
+          label: 'Parameters',
+          value: picked.length
+            ? picked.map((c) => opts.find((o) => o.value === c)?.label ?? c).join(', ')
+            : 'Default key parameters',
+        },
+      ]}
       filters={
         <>
-          <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
-          <Select
-            className="w-[260px]"
-            size="sm"
-            aria-label="Add a parameter"
-            value={undefined}
-            placeholder={picked.length ? `+ Add parameter (${picked.length} chosen)` : '+ Add parameter (default set)'}
-            onValueChange={toggle}
-            options={opts
-              .filter((o) => !picked.includes(o.value))
-              .map((o) => ({ value: o.value, label: o.label, hint: o.unit }))}
-          />
+          <FilterField label="Dates">
+            <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
+          </FilterField>
+          <FilterField label="Parameters">
+            <Select
+              className="w-[260px]"
+              size="sm"
+              aria-label="Add a parameter"
+              value={undefined}
+              placeholder={
+                picked.length ? `+ Add parameter (${picked.length} chosen)` : '+ Add parameter (default set)'
+              }
+              onValueChange={toggle}
+              options={opts
+                .filter((o) => !picked.includes(o.value))
+                .map((o) => ({ value: o.value, label: o.label, hint: o.unit }))}
+            />
+          </FilterField>
           {picked.map((c) => (
             <button
               key={c}
@@ -286,15 +355,24 @@ function Trend() {
     <Shell
       slug="trend"
       query={query}
+      applied={[
+        { label: 'Parameter', value: opts.find((o) => o.value === param)?.label ?? param ?? '—' },
+        { label: 'Dates', value: `${fmtDate(range.from)} – ${fmtDate(range.to)}` },
+      ]}
       filters={
         <>
-          <Select
-            className="w-[220px]"
-            value={param}
-            onValueChange={(v) => set({ param: v })}
-            options={opts.map((o) => ({ value: o.value, label: o.label, hint: o.unit }))}
-          />
-          <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
+          <FilterField label="Parameter">
+            <Select
+              size="sm"
+              className="w-[220px]"
+              value={param}
+              onValueChange={(v) => set({ param: v })}
+              options={opts.map((o) => ({ value: o.value, label: o.label, hint: o.unit }))}
+            />
+          </FilterField>
+          <FilterField label="Dates">
+            <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
+          </FilterField>
         </>
       }
     >
@@ -353,15 +431,27 @@ function StockLedger() {
     <Shell
       slug="stock-ledger"
       query={query}
+      applied={[
+        { label: 'Item', value: items.find((i) => i.value === item)?.label ?? item ?? '—' },
+        { label: 'Dates', value: `${fmtDate(range.from)} – ${fmtDate(range.to)}` },
+      ]}
       filters={
         <>
-          <Segmented
-            value={item}
-            onChange={(v) => set({ item: v })}
-            items={items.map((i) => ({ value: i.value, label: i.label }))}
-            size="sm"
-          />
-          <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
+          <FilterField label="Stock item">
+            <Select
+              size="sm"
+              className="w-[200px]"
+              aria-label="Stock item"
+              value={item}
+              placeholder="No stock items"
+              disabled={items.length === 0}
+              onValueChange={(v) => set({ item: v })}
+              options={items.map((i) => ({ value: i.value, label: i.label }))}
+            />
+          </FilterField>
+          <FilterField label="Dates">
+            <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
+          </FilterField>
         </>
       }
     >
@@ -414,7 +504,12 @@ function CashBook() {
     <Shell
       slug="cash-book"
       query={query}
-      filters={<DateRangePicker value={range} onChange={setRange} min={min} max={max} />}
+      applied={[{ label: 'Dates', value: `${fmtDate(range.from)} – ${fmtDate(range.to)}` }]}
+      filters={
+        <FilterField label="Dates">
+          <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
+        </FilterField>
+      }
     >
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
         <StatCard title="Received" value={num(f?.received)} format={fmtMoney0} loading={!q.data} iconTone="success" />
@@ -442,9 +537,11 @@ function CashBook() {
 }
 
 // ---------------------------------------------------------------- RPT-11 lab compliance
+const SIDE_LABEL = { outlet: 'Outlet', inlet: 'Inlet', both: 'Inlet & outlet' } as const;
 function LabCompliance() {
   const { range, setRange, min, max, get, set } = useRangeState(90);
-  const side = (get('side') as 'outlet' | 'inlet' | 'both' | undefined) ?? 'outlet';
+  const rawSide = get('side');
+  const side: keyof typeof SIDE_LABEL = rawSide === 'inlet' || rawSide === 'both' ? rawSide : 'outlet';
   const query = { side, from: range.from, to: range.to };
   const q = useReport('lab-compliance', query);
   const summary = ((q.data?.meta ?? {}) as { summary?: Record<string, number> }).summary ?? {};
@@ -453,19 +550,25 @@ function LabCompliance() {
     <Shell
       slug="lab-compliance"
       query={query}
+      applied={[
+        { label: 'Samples', value: SIDE_LABEL[side] },
+        { label: 'Dates', value: `${fmtDate(range.from)} – ${fmtDate(range.to)}` },
+      ]}
       filters={
         <>
-          <Segmented
-            size="sm"
-            value={side}
-            onChange={(v) => set({ side: v })}
-            items={[
-              { value: 'outlet', label: 'Outlet' },
-              { value: 'inlet', label: 'Inlet' },
-              { value: 'both', label: 'Both' },
-            ]}
-          />
-          <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
+          <FilterField label="Samples">
+            <Select
+              size="sm"
+              className="w-[180px]"
+              aria-label="Samples"
+              value={side}
+              onValueChange={(v) => set({ side: v === 'outlet' ? undefined : v })}
+              options={Object.entries(SIDE_LABEL).map(([value, label]) => ({ value, label }))}
+            />
+          </FilterField>
+          <FilterField label="Dates">
+            <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
+          </FilterField>
         </>
       }
     >
@@ -513,7 +616,12 @@ function Submissions() {
     <Shell
       slug="submissions"
       query={query}
-      filters={<DateRangePicker value={range} onChange={setRange} min={min} max={max} />}
+      applied={[{ label: 'Dates', value: `${fmtDate(range.from)} – ${fmtDate(range.to)}` }]}
+      filters={
+        <FilterField label="Dates">
+          <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
+        </FilterField>
+      }
     >
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -550,9 +658,16 @@ const VIEWS: Record<Slug, () => ReactNode> = {
 
 function ReportsIndex() {
   const { plant } = usePlant();
+  const pf = usePlantFilter();
+  const { get } = useQueryState();
+  const type = get('type');
   return (
     <>
       <PageHeader title="Reports" subtitle={`${plant.name} · every report exports to Excel and PDF`} />
+      <Card padded={false} className="mb-3 p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">{pf.filters}</div>
+      </Card>
+      <AppliedFilters className="mb-6 px-1" chips={pf.chips} />
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
         {REPORTS.map((r, i) => {
           const m = META[r.slug];
@@ -563,7 +678,7 @@ function ReportsIndex() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.05 }}
             >
-              <Link href={`/plants/${plant.id}/reports/${r.slug}`} className="block h-full">
+              <Link href={reportHref(r.slug, plant.id, type)} className="block h-full">
                 <Card interactive className="h-full">
                   <span className="bg-brand-50 text-brand-500 grid size-11 place-items-center rounded-2xl">
                     <m.icon className="size-5" />
@@ -589,7 +704,7 @@ function ReportsIndex() {
   );
 }
 
-/** /plants/:id/reports and /plants/:id/reports/:slug (PRD §16, RPT-01…12). */
+/** /reports and /reports/:slug?plant= (PRD §16, RPT-01…12); the plant comes from the filter (CompanyReports). */
 export function ReportsView() {
   const params = useParams<{ slug?: string[] }>();
   const slug = params.slug?.[0];

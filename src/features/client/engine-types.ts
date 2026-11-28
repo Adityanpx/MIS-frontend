@@ -65,6 +65,8 @@ export interface ParamRow {
   resultDisplay: ResultMode;
   standards: { bidding: PerKind; actual: PerKind };
   primaryKind: StandardKind;
+  /** sum = totals (Inflow, kWh, chemicals), avg / snapshot = levels (pH, mg/L). Absent on older payloads. */
+  aggregation?: 'sum' | 'avg' | 'snapshot' | 'stock' | 'text';
   avgPerDay: { mtd: number | null; utd: number | null };
   // Legacy flat keys (v1.0 payloads). Ignore when `standards` is present.
   today?: Triple;
@@ -100,6 +102,21 @@ export interface LabRow {
   // Legacy (v1.0)
   result?: 'WITHIN LIMIT' | 'EXCEEDED LIMIT' | null;
   resultFlag?: Flag;
+  /** MIS-FILTER: the value of each period (Daily = the day's result, else the period average). */
+  values?: Record<OnePeriod, number | null>;
+  /** MIS-FILTER: limits, the result of each period's value and days outside the limit, per standard. */
+  standards?: Record<StandardKind, LabKind>;
+}
+
+export type OnePeriod = 'today' | 'mtd' | 'utd' | 'range';
+export type LabResult = 'WITHIN LIMIT' | 'EXCEEDED LIMIT' | null;
+export interface LabKind {
+  min: number | null;
+  max: number | null;
+  results: Record<OnePeriod, { result: LabResult; flag: Flag; plantsExceeded?: number; plantsReporting?: number }>;
+  events: Record<OnePeriod, number>;
+  /** Combined report only: the plants' limits differ, so no single limit is shown. */
+  varies?: boolean;
 }
 
 export type RegisterStatus = 'VALID' | 'EXPIRING' | 'EXPIRED' | 'NOT_AVAILABLE';
@@ -137,6 +154,16 @@ export interface CashBlock {
   inHand: number | null;
   description: string | null;
   alertLimit: number | null;
+  /** MIS-FILTER: spent / received per period. */
+  periods?: Record<OnePeriod, { spent: number | null; received: number | null }>;
+}
+
+/** MIS-FILTER: Staff / Safety for one period. Longer periods are the average of the logged days. */
+export interface SnapshotPeriod<R> {
+  rows: R[];
+  total: Record<string, number>;
+  dataDays: number;
+  averaged: boolean;
 }
 
 export interface StaffRow {
@@ -262,8 +289,8 @@ export interface MisTabsPayload {
   };
   administrative: {
     cash: CashBlock;
-    staff: { rows: StaffRow[]; total: StaffTotals };
-    safety: { rows: SafetyRow[]; total: SafetyTotals };
+    staff: { rows: StaffRow[]; total: StaffTotals; periods?: Record<OnePeriod, SnapshotPeriod<StaffRow>> };
+    safety: { rows: SafetyRow[]; total: SafetyTotals; periods?: Record<OnePeriod, SnapshotPeriod<SafetyRow>> };
     submission: {
       mtdSubmitted: number;
       mtdTotal: number;
@@ -311,10 +338,12 @@ export interface MisReport {
   staff: {
     rows: StaffRow[];
     total: Record<string, number>;
+    periods?: Record<OnePeriod, SnapshotPeriod<StaffRow>>;
   };
   safety: {
     rows: SafetyRow[];
     total: Record<string, number>;
+    periods?: Record<OnePeriod, SnapshotPeriod<SafetyRow>>;
   };
   revenueDay: { fixedPerDay: number; std: number; act: number } | null;
   meta: { generatedAt: string };

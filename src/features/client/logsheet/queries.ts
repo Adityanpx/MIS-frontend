@@ -1,7 +1,8 @@
 'use client';
 
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { clientApi } from '@/lib/api';
+import { clientApi, isApiError } from '@/lib/api';
+import { addMonths } from '@/lib/dates';
 import { useClientAuth } from '@/lib/auth/client-auth';
 import { qk } from '@/lib/query/keys';
 import type {
@@ -12,6 +13,7 @@ import type {
   ImportConflictPolicy,
   ImportPreview,
   ImportResult,
+  CalendarDay,
   LogCalendar,
   LogsheetForm,
   SubmitResult,
@@ -25,6 +27,33 @@ export function useLogCalendar(plantId: string, month: string) {
   return useQuery({
     queryKey: qk.client.logCalendar(plantId, month),
     queryFn: () => clientApi.get<LogCalendar>(`${base(plantId)}/calendar`, { query: { month } }),
+    enabled: useSignedIn(),
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * Every day from `from` to `to` (the whole history since the MIS start) in one request. An older API that only
+ * knows ?month= answers 400: then the months are fetched one by one and joined.
+ */
+export function useLogCalendarAll(plantId: string, from: string, to: string) {
+  return useQuery({
+    queryKey: qk.client.logCalendar(plantId, `all:${from}:${to}`),
+    queryFn: async (): Promise<CalendarDay[]> => {
+      try {
+        const r = await clientApi.get<{ days: CalendarDay[] }>(`${base(plantId)}/calendar`, { query: { from, to } });
+        return r.days;
+      } catch (e) {
+        if (!isApiError(e) || e.status !== 400) throw e;
+        const months: string[] = [];
+        for (let m = `${from.slice(0, 7)}-01`; m.slice(0, 7) <= to.slice(0, 7); m = addMonths(m, 1))
+          months.push(m.slice(0, 7));
+        const all = await Promise.all(
+          months.map((month) => clientApi.get<LogCalendar>(`${base(plantId)}/calendar`, { query: { month } })),
+        );
+        return all.flatMap((c) => c.days).filter((d) => d.date >= from && d.date <= to);
+      }
+    },
     enabled: useSignedIn(),
     staleTime: 30_000,
   });

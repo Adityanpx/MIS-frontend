@@ -24,7 +24,7 @@ const Ctx = createContext<PlantCtx | null>(null);
 
 export function usePlant(): PlantCtx {
   const v = useContext(Ctx);
-  if (!v) throw new Error('usePlant must be used inside plants/[plantId]/layout');
+  if (!v) throw new Error('usePlant must be used inside a PlantProvider');
   return v;
 }
 
@@ -53,8 +53,10 @@ function PageSkeleton() {
  * loads GET /plants/:id, exposes plant + can(), remembers it as the default plant, and handles
  * "not found" (also used for other tenants' plants — the API answers 404) and "settings pending".
  */
-export function PlantProvider({ children }: { children: ReactNode }) {
-  const plantId = usePlantIdParam();
+export function PlantProvider({ children, plantId: fixedId }: { children: ReactNode; plantId?: string }) {
+  // plant pages read the id from the URL; company pages (Reports) pass the plant picked in their filter
+  const urlId = usePlantIdParam();
+  const plantId = fixedId ?? urlId;
   const pathname = usePathname();
   const router = useRouter();
   const { profile } = useClientAuth();

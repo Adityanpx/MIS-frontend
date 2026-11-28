@@ -89,7 +89,7 @@ export function TrendWidget({
               items={[
                 {
                   label: 'Open trend report',
-                  onSelect: () => window.location.assign(`/plants/${plantId}/reports/trend?param=${focus?.code ?? ''}`),
+                  onSelect: () => window.location.assign(`/reports/trend?plant=${plantId}&param=${focus?.code ?? ''}`),
                 },
               ]}
             />
@@ -176,7 +176,7 @@ export function Last7Widget({
         subtitle={focus ? `${focus.title} · ${unitLabel(unit)}` : undefined}
         action={
           <Link
-            href={`/plants/${plantId}/reports/trend?param=${focus?.code ?? ''}`}
+            href={`/reports/trend?plant=${plantId}&param=${focus?.code ?? ''}`}
             className="text-ink-400 hover:bg-muted-bg hover:text-ink-900 grid size-8 place-items-center rounded-full"
             aria-label="Open trend report"
           >

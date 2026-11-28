@@ -90,7 +90,7 @@ export function ParamCardsGrid({ cards, plantId }: { cards: ParamCard[]; plantId
               card={c}
               onOpen={() =>
                 router.push(
-                  c.code === 'REVENUE' ? `/plants/${plantId}/mis` : `/plants/${plantId}/reports/trend?param=${c.code}`,
+                  c.code === 'REVENUE' ? `/mis?plant=${plantId}` : `/reports/trend?plant=${plantId}&param=${c.code}`,
                 )
               }
             />
@@ -112,7 +112,7 @@ export function ChemicalsCard({ cards, plantId }: { cards: ParamCard[]; plantId:
         action={
           <CardMenu
             items={[
-              { label: 'Open stock ledger', onSelect: () => router.push(`/plants/${plantId}/reports/stock-ledger`) },
+              { label: 'Open stock ledger', onSelect: () => router.push(`/reports/stock-ledger?plant=${plantId}`) },
             ]}
           />
         }
@@ -120,7 +120,7 @@ export function ChemicalsCard({ cards, plantId }: { cards: ParamCard[]; plantId:
       <DataTable
         rows={cards}
         rowKey={(r) => r.code}
-        onRowClick={(r) => router.push(`/plants/${plantId}/reports/trend?param=${r.code}`)}
+        onRowClick={(r) => router.push(`/reports/trend?plant=${plantId}&param=${r.code}`)}
         columns={[
           {
             key: 'name',
@@ -196,8 +196,10 @@ function ResultLinePill({ line, label }: { line: import('../engine-types').Resul
   if (line.pct === null && line.qty === null) return null;
   return (
     <div className={cn('flex items-center justify-between py-1 text-[11px]', flagText[line.flag])}>
-      <span className="text-ink-400 font-medium uppercase tracking-wider">{label}</span>
-      <span className="font-semibold">{line.text ?? (line.pct !== null ? `${(line.pct * 100).toFixed(1)}%` : '—')}</span>
+      <span className="text-ink-400 font-medium tracking-wider uppercase">{label}</span>
+      <span className="font-semibold">
+        {line.text ?? (line.pct !== null ? `${(line.pct * 100).toFixed(1)}%` : '—')}
+      </span>
     </div>
   );
 }
@@ -261,7 +263,7 @@ export function DashboardCardsV11Grid({
             card={c}
             onOpen={() =>
               router.push(
-                c.code === 'REVENUE' ? `/plants/${plantId}/mis` : `/plants/${plantId}/reports/trend?param=${c.code}`,
+                c.code === 'REVENUE' ? `/mis?plant=${plantId}` : `/reports/trend?plant=${plantId}&param=${c.code}`,
               )
             }
           />

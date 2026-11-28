@@ -8,6 +8,8 @@ export interface PlantAccess {
   code: string;
   name: string;
   role: MyPlantRole;
+  /** STP / WTP / ETP / CETP / OTHER (absent on older API versions). */
+  type?: string;
   setupStatus: 'settings_pending' | 'live' | 'closed' | string;
   accountState: 'active' | 'grace' | 'read_only' | 'suspended' | 'terminated' | 'expired' | string;
 }
@@ -20,7 +22,7 @@ export interface ClientProfile {
     mobile: string | null;
     designation: string | null;
     isClientAdmin: boolean;
-    isManagement: boolean;   // v1.1: read-only portfolio viewer across the company
+    isManagement: boolean; // v1.1: read-only portfolio viewer across the company
     totpEnabled: boolean;
   };
   tenant: {

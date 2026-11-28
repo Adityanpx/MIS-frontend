@@ -33,19 +33,43 @@ export const REPORTS = [
   { slug: 'submissions', label: 'Logsheet submissions' },
 ] as const;
 
+/** /reports[/:slug]?plant=&type= — the reports live outside the plant; the plant is a filter. */
+export function reportHref(slug: string | null, plantId?: string | null, type?: string | null): string {
+  const q = new URLSearchParams();
+  if (type) q.set('type', type);
+  if (plantId) q.set('plant', plantId);
+  const qs = q.toString();
+  return `/reports${slug ? `/${slug}` : ''}${qs ? `?${qs}` : ''}`;
+}
+
+/** /mis?plant=&date= — the MIS report lives outside the plant; plant and date are filters. */
+export function misHref(plantId?: string | null, date?: string | null): string {
+  const q = new URLSearchParams();
+  if (plantId) q.set('plant', plantId);
+  if (date) q.set('date', date);
+  const qs = q.toString();
+  return `/mis${qs ? `?${qs}` : ''}`;
+}
+
+/** MIS report + Reports: company-level pages (every role, filtered to the user's own plants). */
+function reportingLinks(): NavLink[] {
+  return [
+    { label: 'MIS report', href: '/mis', icon: Table2 },
+    {
+      label: 'Reports',
+      href: '/reports',
+      icon: BarChart3,
+      children: REPORTS.map((r) => ({ label: r.label, href: `/reports/${r.slug}` })),
+    },
+  ];
+}
+
 export function plantLinks(plant: PlantAccess): NavLink[] {
   const base = `/plants/${plant.plantId}`;
   const role = plant.role;
   const links: NavLink[] = [
     { label: 'Dashboard', href: `${base}/dashboard`, icon: Gauge },
-    { label: 'MIS report', href: `${base}/mis`, icon: Table2 },
     { label: 'Daily logsheet', href: `${base}/logsheet`, icon: ClipboardList },
-    {
-      label: 'Reports',
-      href: `${base}/reports`,
-      icon: BarChart3,
-      children: REPORTS.map((r) => ({ label: r.label, href: `${base}/reports/${r.slug}` })),
-    },
     { label: 'PDF archive', href: `${base}/pdfs`, icon: FileText },
   ];
   if (can(role, 'corrections.manage'))
@@ -74,6 +98,7 @@ export function clientNav(
       {
         items: [
           { label: 'Portfolio', href: '/company/portfolio', icon: LayoutGrid },
+          ...reportingLinks(),
           ...(plantChildren.length > 0
             ? [
                 {
@@ -99,6 +124,7 @@ export function clientNav(
   if (isCA) {
     sections[0]!.items.push({ label: 'Portfolio', href: '/company/portfolio', icon: Factory });
   }
+  sections[0]!.items.push(...reportingLinks());
 
   if (plant) sections.push({ title: 'Plant', items: plantLinks(plant) });
 
@@ -128,6 +154,21 @@ export function clientNav(
   return { sections, bottom: [{ label: 'My profile', href: '/profile', icon: Settings }] };
 }
 
+function reportingCommands(): CommandItem[] {
+  return [
+    { id: 'mis', group: 'Go to', label: 'MIS report', icon: Table2, href: '/mis', keywords: ['mis', 'report'] },
+    { id: 'reports', group: 'Go to', label: 'Reports', icon: BarChart3, href: '/reports' },
+    ...REPORTS.map((r) => ({
+      id: `report-${r.slug}`,
+      group: 'Reports',
+      label: r.label,
+      icon: BarChart3,
+      href: `/reports/${r.slug}`,
+      keywords: ['report'],
+    })),
+  ];
+}
+
 /** ⌘K items for the client area. */
 export function clientCommands(profile: ClientProfile, onLogout: () => void): CommandItem[] {
   const items: CommandItem[] = [];
@@ -135,6 +176,7 @@ export function clientCommands(profile: ClientProfile, onLogout: () => void): Co
   if (profile.user.isManagement) {
     items.push(
       { id: 'portfolio', group: 'Go to', label: 'Portfolio', icon: LayoutGrid, href: '/company/portfolio' },
+      ...reportingCommands(),
       { id: 'profile', group: 'Account', label: 'My profile', icon: UserRound, href: '/profile' },
       { id: 'logout', group: 'Account', label: 'Sign out', icon: LogOut, action: onLogout },
     );
@@ -144,6 +186,7 @@ export function clientCommands(profile: ClientProfile, onLogout: () => void): Co
   items.push({ id: 'home', group: 'Go to', label: 'Overview', icon: LayoutGrid, href: '/' });
   if (profile.user.isClientAdmin)
     items.push({ id: 'portfolio', group: 'Go to', label: 'Portfolio', icon: Factory, href: '/company/portfolio' });
+  items.push(...reportingCommands());
 
   for (const p of profile.plants.filter((x) => x.setupStatus !== 'closed')) {
     for (const l of plantLinks(p)) {
