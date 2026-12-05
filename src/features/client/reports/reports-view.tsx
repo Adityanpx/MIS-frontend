@@ -33,6 +33,7 @@ import { REPORTS, reportHref } from '../nav';
 import { usePlant } from '../plant-context';
 import {
   ExportButtons,
+  ParamPicker,
   ReportTableCard,
   useParamOptions,
   useRangeState,
@@ -183,10 +184,6 @@ function Monthly() {
     .slice(0, 4);
   const query = { month, params: params.join(',') };
   const q = useReport('monthly', query, params.length > 0);
-  const toggle = (code: string) => {
-    const next = params.includes(code) ? params.filter((p) => p !== code) : [...params, code].slice(-4);
-    set({ params: next.join(',') });
-  };
   const first = params[0];
   const colours = [C.brand, C.purple, C.teal, C.warning];
   return (
@@ -199,24 +196,13 @@ function Monthly() {
           <FilterField label="Month">
             <MonthNav value={month} onChange={(m) => set({ month: m })} min={min} max={max} />
           </FilterField>
-          <FilterField label="Parameters (up to 4)" className="min-w-0 flex-1">
-            <div className="flex flex-wrap gap-1.5">
-              {opts.map((o) => (
-                <button
-                  key={o.value}
-                  type="button"
-                  onClick={() => toggle(o.value)}
-                  className={cn(
-                    'h-8 rounded-full border px-3 text-xs font-medium transition-colors',
-                    params.includes(o.value)
-                      ? 'border-brand-500 bg-brand-50 text-brand-600'
-                      : 'border-line text-ink-600 hover:border-ink-300',
-                  )}
-                >
-                  {o.label}
-                </button>
-              ))}
-            </div>
+          <FilterField label="Parameters">
+            <ParamPicker
+              options={opts}
+              value={params}
+              onChange={(next) => set({ params: next.join(',') || undefined })}
+              max={4}
+            />
           </FilterField>
         </>
       }
@@ -259,10 +245,6 @@ function Custom() {
   // no pick = the API's default set of key parameters
   const query = { from: range.from, to: range.to, params: picked.length ? picked.join(',') : undefined };
   const q = useReport('custom', query);
-  const toggle = (code: string) =>
-    set({
-      params: (picked.includes(code) ? picked.filter((p) => p !== code) : [...picked, code]).join(',') || undefined,
-    });
   const showRevenue = can('revenue.view');
   const meta = (q.data?.meta ?? {}) as { calendarDays?: number; dataDays?: number };
   const rev = (label: string) => num(q.data?.rows.find((r) => String(r.item).startsWith(label))?.value);
@@ -276,30 +258,13 @@ function Custom() {
             <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
           </FilterField>
           <FilterField label="Parameters">
-            <Select
-              className="w-[260px]"
-              size="sm"
-              aria-label="Add a parameter"
-              value={undefined}
-              placeholder={
-                picked.length ? `+ Add parameter (${picked.length} chosen)` : '+ Add parameter (default set)'
-              }
-              onValueChange={toggle}
-              options={opts
-                .filter((o) => !picked.includes(o.value))
-                .map((o) => ({ value: o.value, label: o.label, hint: o.unit }))}
+            <ParamPicker
+              options={opts}
+              value={picked}
+              onChange={(next) => set({ params: next.join(',') || undefined })}
+              emptyMeans="Default key parameters"
             />
           </FilterField>
-          {picked.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => toggle(c)}
-              className="border-brand-500 bg-brand-50 text-brand-600 h-8 rounded-full border px-3 text-xs font-medium"
-            >
-              {opts.find((o) => o.value === c)?.label ?? c} ✕
-            </button>
-          ))}
         </>
       }
     >
