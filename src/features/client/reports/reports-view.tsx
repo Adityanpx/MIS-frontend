@@ -28,15 +28,7 @@ import { EmptyState } from '@/components/ui/misc';
 import { Select } from '@/components/ui/select';
 import { fmtCompact, fmtDate, fmtDay, fmtMoney0, fmtNum } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import {
-  AppliedFilters,
-  FilterField,
-  PLANT_TYPE_LABEL,
-  PlantFilters,
-  usePlantSelection,
-  useQueryState,
-  type AppliedChip,
-} from '../company-filter';
+import { FilterField, PlantFilters, usePlantSelection, useQueryState } from '../company-filter';
 import { REPORTS, reportHref } from '../nav';
 import { usePlant } from '../plant-context';
 import {
@@ -64,10 +56,9 @@ const META: Record<Slug, { icon: LucideIcon; text: string }> = {
 /** Changing plant keeps the dates but drops picks that belong to the old plant (parameters, stock item). */
 const PLANT_SCOPED = { params: null, param: null, item: null };
 
-/** Type + Plant dropdowns of every report page, and the "Showing" chips for them. */
+/** Type + Plant dropdowns of every report page. */
 function usePlantFilter() {
   const sel = usePlantSelection({ allowAll: false });
-  const { plant } = usePlant();
   const filters = (
     <PlantFilters
       selection={sel}
@@ -76,27 +67,46 @@ function usePlantFilter() {
       onPlantChange={(id) => sel.setPlant(id, PLANT_SCOPED)}
     />
   );
-  const chips: AppliedChip[] = [
-    ...(sel.types.length > 1 && sel.type !== 'all'
-      ? [{ label: 'Type', value: PLANT_TYPE_LABEL[sel.type] ?? sel.type }]
-      : []),
-    { label: 'Plant', value: `${plant.name} · ${plant.code}` },
-  ];
-  return { filters, chips, sel };
+  return { filters, sel };
+}
+
+/**
+ * v1.1: which standard the report is judged against. Omitted from the URL (and from the request) means
+ * the plant's own primary standard, so the default keeps matching the MIS and the dashboard.
+ */
+const STANDARD_OPTIONS = [
+  { value: 'primary', label: 'Primary standard' },
+  { value: 'bidding', label: 'Bidding' },
+  { value: 'actual', label: 'Actual' },
+];
+function useStandardState() {
+  const { get, set } = useQueryState();
+  const raw = get('standard');
+  const standard = raw === 'bidding' || raw === 'actual' ? raw : 'primary';
+  const field = (
+    <FilterField label="Standard">
+      <Select
+        size="sm"
+        className="w-[180px]"
+        aria-label="Standard"
+        value={standard}
+        onValueChange={(v) => set({ standard: v === 'primary' ? undefined : v })}
+        options={STANDARD_OPTIONS}
+      />
+    </FilterField>
+  );
+  return { standard, field, param: standard === 'primary' ? undefined : standard };
 }
 
 function Shell({
   slug,
   filters,
-  applied,
   query,
   ready = true,
   children,
 }: {
   slug: Slug;
   filters: ReactNode;
-  /** What the report below is for, besides the plant ("Showing: Dates …, Item …"). */
-  applied: AppliedChip[];
   query: Query;
   ready?: boolean;
   children: ReactNode;
@@ -130,13 +140,16 @@ function Shell({
           </Link>
         ))}
       </div>
-      <Card padded={false} className="mb-3 p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+      {/*
+        One filter bar, no "Showing" chip row under it: the controls already read back what is selected,
+        so repeating them as chips only doubled the height of every report page.
+      */}
+      <Card padded={false} className="mb-6 p-4">
+        <div className="flex flex-col gap-x-5 gap-y-4 sm:flex-row sm:flex-wrap sm:items-end">
           {pf.filters}
           {filters}
         </div>
       </Card>
-      <AppliedFilters className="mb-6 px-1" chips={[...pf.chips, ...applied]} />
       <div className="space-y-6">{children}</div>
     </>
   );
@@ -150,8 +163,6 @@ function PickFirst({ text }: { text: string }) {
     </Card>
   );
 }
-
-const fmtMonth = (m: string) => fmtDate(`${m}-01`).replace(/^\d{1,2}-/, '');
 
 const num = (v: unknown) => (typeof v === 'number' ? v : v === null || v === undefined || v === '' ? null : Number(v));
 
@@ -183,13 +194,6 @@ function Monthly() {
       slug="monthly"
       query={query}
       ready={params.length > 0}
-      applied={[
-        { label: 'Month', value: fmtMonth(month) },
-        {
-          label: 'Parameters',
-          value: params.map((p) => opts.find((o) => o.value === p)?.label ?? p).join(', ') || '—',
-        },
-      ]}
       filters={
         <>
           <FilterField label="Month">
@@ -266,15 +270,6 @@ function Custom() {
     <Shell
       slug="custom"
       query={query}
-      applied={[
-        { label: 'Dates', value: `${fmtDate(range.from)} – ${fmtDate(range.to)}` },
-        {
-          label: 'Parameters',
-          value: picked.length
-            ? picked.map((c) => opts.find((o) => o.value === c)?.label ?? c).join(', ')
-            : 'Default key parameters',
-        },
-      ]}
       filters={
         <>
           <FilterField label="Dates">
@@ -343,8 +338,9 @@ function Custom() {
 function Trend() {
   const { range, setRange, min, max, get, set } = useRangeState(60);
   const opts = useParamOptions('any');
+  const stdFilter = useStandardState();
   const param = get('param') ?? opts[0]?.value;
-  const query = { param, from: range.from, to: range.to };
+  const query = { param, from: range.from, to: range.to, standard: stdFilter.param };
   const q = useReport('trend', query, !!param);
   const rows = q.data?.rows ?? [];
   const vals = rows.map((r) => num(r.value)).filter((v): v is number => v !== null);
@@ -355,10 +351,6 @@ function Trend() {
     <Shell
       slug="trend"
       query={query}
-      applied={[
-        { label: 'Parameter', value: opts.find((o) => o.value === param)?.label ?? param ?? '—' },
-        { label: 'Dates', value: `${fmtDate(range.from)} – ${fmtDate(range.to)}` },
-      ]}
       filters={
         <>
           <FilterField label="Parameter">
@@ -373,6 +365,7 @@ function Trend() {
           <FilterField label="Dates">
             <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
           </FilterField>
+          {stdFilter.field}
         </>
       }
     >
@@ -431,10 +424,6 @@ function StockLedger() {
     <Shell
       slug="stock-ledger"
       query={query}
-      applied={[
-        { label: 'Item', value: items.find((i) => i.value === item)?.label ?? item ?? '—' },
-        { label: 'Dates', value: `${fmtDate(range.from)} – ${fmtDate(range.to)}` },
-      ]}
       filters={
         <>
           <FilterField label="Stock item">
@@ -504,7 +493,6 @@ function CashBook() {
     <Shell
       slug="cash-book"
       query={query}
-      applied={[{ label: 'Dates', value: `${fmtDate(range.from)} – ${fmtDate(range.to)}` }]}
       filters={
         <FilterField label="Dates">
           <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
@@ -542,7 +530,8 @@ function LabCompliance() {
   const { range, setRange, min, max, get, set } = useRangeState(90);
   const rawSide = get('side');
   const side: keyof typeof SIDE_LABEL = rawSide === 'inlet' || rawSide === 'both' ? rawSide : 'outlet';
-  const query = { side, from: range.from, to: range.to };
+  const std = useStandardState();
+  const query = { side, from: range.from, to: range.to, standard: std.param };
   const q = useReport('lab-compliance', query);
   const summary = ((q.data?.meta ?? {}) as { summary?: Record<string, number> }).summary ?? {};
   const bars = Object.entries(summary).map(([label, value]) => ({ label, value }));
@@ -550,10 +539,6 @@ function LabCompliance() {
     <Shell
       slug="lab-compliance"
       query={query}
-      applied={[
-        { label: 'Samples', value: SIDE_LABEL[side] },
-        { label: 'Dates', value: `${fmtDate(range.from)} – ${fmtDate(range.to)}` },
-      ]}
       filters={
         <>
           <FilterField label="Samples">
@@ -569,6 +554,7 @@ function LabCompliance() {
           <FilterField label="Dates">
             <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
           </FilterField>
+          {std.field}
         </>
       }
     >
@@ -603,39 +589,64 @@ function LabCompliance() {
 }
 
 // ---------------------------------------------------------------- RPT-12 submissions
+const SUBMISSION_STATUSES = ['all', 'submitted', 'draft', 'returned', 'missing'] as const;
+type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
+const SUBMISSION_LABEL: Record<SubmissionStatus, string> = {
+  all: 'All days',
+  submitted: 'Submitted',
+  draft: 'Draft',
+  returned: 'Returned',
+  missing: 'Missing',
+};
+
 function Submissions() {
-  const { range, setRange, min, max } = useRangeState(30);
-  const query = { from: range.from, to: range.to };
+  const { range, setRange, min, max, get, set } = useRangeState(30);
+  const raw = get('status');
+  const status: SubmissionStatus = SUBMISSION_STATUSES.includes(raw as SubmissionStatus)
+    ? (raw as SubmissionStatus)
+    : 'all';
+  const query = { from: range.from, to: range.to, status: status === 'all' ? undefined : status };
   const q = useReport('submissions', query);
-  const rows = q.data?.rows ?? [];
-  // the API sends corrected days as "corrected v2" → compare the first word only
-  const count = (s: string[]) => rows.filter((r) => s.includes(String(r.status).split(' ')[0] ?? '')).length;
-  const done = count(['submitted', 'corrected', 'checked', 'verified']);
-  const missing = ((q.data?.meta ?? {}) as { missing?: number }).missing ?? count(['missing']);
+  // Counts come from meta so they stay over the whole range; the status filter narrows the table only.
+  const meta = (q.data?.meta ?? {}) as Partial<Record<SubmissionStatus | 'total', number>>;
   return (
     <Shell
       slug="submissions"
       query={query}
-      applied={[{ label: 'Dates', value: `${fmtDate(range.from)} – ${fmtDate(range.to)}` }]}
       filters={
-        <FilterField label="Dates">
-          <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
-        </FilterField>
+        <>
+          <FilterField label="Dates">
+            <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
+          </FilterField>
+          <FilterField label="Status">
+            <Select
+              size="sm"
+              className="w-[180px]"
+              aria-label="Status"
+              value={status}
+              onValueChange={(v) => set({ status: v === 'all' ? undefined : v })}
+              options={SUBMISSION_STATUSES.map((v) => {
+                const n = v === 'all' ? meta.total : meta[v];
+                return { value: v, label: SUBMISSION_LABEL[v], hint: n === undefined ? undefined : String(n) };
+              })}
+            />
+          </FilterField>
+        </>
       }
     >
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           title="Submitted"
-          value={done}
+          value={meta.submitted ?? null}
           loading={!q.data}
           iconTone="success"
-          caption={`of ${rows.length} days`}
+          caption={meta.total === undefined ? undefined : `of ${meta.total} days`}
         />
-        <StatCard title="Missing" value={missing} loading={!q.data} iconTone="danger" />
-        <StatCard title="Drafts" value={count(['draft'])} loading={!q.data} iconTone="warning" />
+        <StatCard title="Missing" value={meta.missing ?? null} loading={!q.data} iconTone="danger" />
+        <StatCard title="Drafts" value={meta.draft ?? null} loading={!q.data} iconTone="warning" />
         <StatCard
           title="Returned"
-          value={count(['returned'])}
+          value={meta.returned ?? null}
           loading={!q.data}
           iconTone="purple"
           caption="sent back by the checker"
@@ -664,10 +675,9 @@ function ReportsIndex() {
   return (
     <>
       <PageHeader title="Reports" subtitle={`${plant.name} · every report exports to Excel and PDF`} />
-      <Card padded={false} className="mb-3 p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">{pf.filters}</div>
+      <Card padded={false} className="mb-6 p-4">
+        <div className="flex flex-col gap-x-5 gap-y-4 sm:flex-row sm:flex-wrap sm:items-end">{pf.filters}</div>
       </Card>
-      <AppliedFilters className="mb-6 px-1" chips={pf.chips} />
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
         {REPORTS.map((r, i) => {
           const m = META[r.slug];

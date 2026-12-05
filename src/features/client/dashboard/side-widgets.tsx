@@ -1,6 +1,6 @@
 'use client';
 
-import { Banknote, BadgeCheck, ShieldCheck, Users } from 'lucide-react';
+import { AlertTriangle, Banknote, BadgeCheck, ShieldCheck, Users } from 'lucide-react';
 import { CountUp } from '@/components/motion/count-up';
 import { SplitBars } from '@/components/charts/split-bars';
 import { StatusBadge } from '@/components/ui/badge';
@@ -22,6 +22,9 @@ export function CashCard({ cash }: { cash: CashData }) {
     { label: 'This month', value: cash.mtd },
     { label: 'Since MIS start', value: cash.utd },
   ];
+  // in hand = opening − expenses + receipts. A site cannot hold less than nothing, so a negative
+  // balance always means receipts were spent but never entered, not that the plant is short of cash.
+  const short = cash.inHand !== null && cash.inHand < 0 ? Math.abs(cash.inHand) : null;
   return (
     <Card>
       <CardHeader title="Site cash" icon={<Banknote />} />
@@ -34,6 +37,17 @@ export function CashCard({ cash }: { cash: CashData }) {
       >
         <CountUp value={cash.inHand} format={fmtMoney0} />
       </p>
+      {short !== null && (
+        <div className="rounded-inner bg-warning-50 mt-3 flex gap-2 p-3">
+          <AlertTriangle className="text-warning-600 mt-px size-4 shrink-0" />
+          <p className="text-ink-700 text-[11px] leading-relaxed">
+            Cash in hand cannot be negative. Recorded expenses exceed the opening balance plus the receipts entered so
+            far, so <span className="font-semibold">{fmtMoney0(short)}</span> of cash received at site is missing from
+            the logsheets. Add the missing <span className="font-medium">cash received</span> entries on the days the
+            money came in.
+          </p>
+        </div>
+      )}
       <dl className="divide-line mt-4 divide-y divide-dashed">
         {rows.map((r) => (
           <div key={r.label} className="flex justify-between py-2 text-sm">

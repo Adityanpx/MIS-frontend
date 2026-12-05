@@ -88,7 +88,12 @@ function DayTile({ d, href, today }: { d: CalendarDay; href: string | null; toda
             {s.label}
           </span>
         </span>
-        {d.submittedBy && <p className="text-ink-500 hidden truncate text-[10px] xl:block">{d.submittedBy}</p>}
+        {/* The person who submitted the day, not a plant: without "by" the bare name reads as a plant code. */}
+        {d.submittedBy && (
+          <p className="text-ink-400 hidden truncate text-[10px] xl:block">
+            by <span className="text-ink-500">{d.submittedBy}</span>
+          </p>
+        )}
         <span className={cn('block size-1.5 rounded-full sm:hidden', s.dot)} />
       </div>
     </div>
