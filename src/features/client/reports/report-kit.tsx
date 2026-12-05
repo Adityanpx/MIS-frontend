@@ -7,9 +7,12 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
+import { DateNav } from '@/components/date/date-nav';
+import { DateRangePicker } from '@/components/date/date-range-picker';
 import { SearchInput } from '@/components/ui/input';
 import { Checkbox, EmptyState, Skeleton } from '@/components/ui/misc';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Select } from '@/components/ui/select';
 import { DataTable, type Column } from '@/components/ui/table';
 import { clientApi, errorMessage } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
@@ -19,6 +22,7 @@ import { qk } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 import type { ReportTable } from '../engine-types';
 import type { LogsheetForm } from '../logsheet/types';
+import { FilterField } from '../company-filter';
 import { usePlant } from '../plant-context';
 import { useSettings } from '../settings/queries';
 
@@ -318,4 +322,84 @@ export function ParamPicker({
       </PopoverContent>
     </Popover>
   );
+}
+
+// ---------------------------------------------------------------------------
+// Shared period control (the same one the MIS report uses)
+// ---------------------------------------------------------------------------
+
+export type ReportPeriod = 'today' | 'mtd' | 'utd' | 'range';
+const PERIOD_OPTIONS: Array<{ value: ReportPeriod; label: string }> = [
+  { value: 'today', label: 'Daily' },
+  { value: 'mtd', label: 'Monthly (month to date)' },
+  { value: 'utd', label: 'Up to date (UTD)' },
+  { value: 'range', label: 'Custom (date range)' },
+];
+export const PERIOD_NAME: Record<ReportPeriod, string> = {
+  today: 'Daily',
+  mtd: 'Monthly',
+  utd: 'Up to date (UTD)',
+  range: 'Custom',
+};
+const isPeriod = (v: string | undefined): v is ReportPeriod => !!v && v in PERIOD_NAME;
+
+/**
+ * Period → Date(s), shared by every report so the filter bar reads the same as the MIS report's.
+ * The URL carries `period`, `date` (the end of the window) and, for Custom only, `from`:
+ *   Daily   from = to = date
+ *   Monthly from = the 1st of date's month
+ *   UTD     from = the plant's MIS start
+ *   Custom  from = whatever the user picked
+ * `defaultPeriod` lets a report open on the window that suits it (a cash book on the month, a trend
+ * on a custom stretch) without changing what any of the options then mean.
+ */
+export function useReportPeriod(defaultPeriod: ReportPeriod = 'mtd', customDays = 30) {
+  const { plant } = usePlant();
+  const { get, set } = useUrlState();
+  const yesterday = addDays(todayIST(), -1);
+  const max = yesterday > plant.omEnd ? plant.omEnd : yesterday;
+  const min = plant.misStart;
+  const clamp = (d: string) => (d < min ? min : d > max ? max : d);
+
+  const rawDate = get('date');
+  const to = clamp(rawDate && isValidISODate(rawDate) ? rawDate : max);
+  const rawFrom = get('from');
+  const period: ReportPeriod = isPeriod(get('period')) ? (get('period') as ReportPeriod) : defaultPeriod;
+
+  const startOf: Record<ReportPeriod, () => string> = {
+    today: () => to,
+    mtd: () => `${to.slice(0, 7)}-01`,
+    utd: () => min,
+    range: () => (rawFrom && isValidISODate(rawFrom) ? rawFrom : addDays(to, -(customDays - 1))),
+  };
+  const from = clamp(startOf[period]());
+
+  const setPeriod = (v: string) => {
+    if (!isPeriod(v)) return;
+    // Entering Custom seeds a visible window; leaving it drops `from` so the preset owns the start.
+    if (v === 'range') set({ period: 'range', date: to, from: clamp(addDays(to, -(customDays - 1))) });
+    else set({ period: v === defaultPeriod ? undefined : v, from: undefined });
+  };
+
+  const field = (
+    <>
+      <FilterField label="Period" className="w-full sm:w-[210px]">
+        <Select size="sm" aria-label="Period" value={period} onValueChange={setPeriod} options={PERIOD_OPTIONS} />
+      </FilterField>
+      <FilterField label={period === 'range' ? 'Dates' : 'Date'}>
+        {period === 'range' ? (
+          <DateRangePicker
+            value={{ from, to }}
+            onChange={(r) => set({ from: r.from, date: r.to })}
+            min={min}
+            max={max}
+          />
+        ) : (
+          <DateNav value={to} onChange={(d) => set({ date: d })} min={min} max={max} />
+        )}
+      </FilterField>
+    </>
+  );
+
+  return { period, from, to, min, max, field, query: { from, to } };
 }

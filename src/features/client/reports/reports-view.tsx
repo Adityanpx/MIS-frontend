@@ -20,8 +20,6 @@ import { BarChart } from '@/components/charts/bar-chart';
 import { C } from '@/components/charts/theme';
 import { TrendChart } from '@/components/charts/trend-chart';
 import { StatCard } from '@/components/data/stat-card';
-import { DateRangePicker } from '@/components/date/date-range-picker';
-import { MonthNav } from '@/components/date/date-nav';
 import { PageHeader } from '@/components/shell/page-header';
 import { Card, CardHeader } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/misc';
@@ -36,9 +34,10 @@ import {
   ParamPicker,
   ReportTableCard,
   useParamOptions,
-  useRangeState,
   useReport,
+  useReportPeriod,
   useStockItems,
+  useUrlState,
   type Query,
 } from './report-kit';
 
@@ -169,9 +168,9 @@ const num = (v: unknown) => (typeof v === 'number' ? v : v === null || v === und
 
 // ---------------------------------------------------------------- RPT-01…03 monthly
 function Monthly() {
-  const { get, set, max, min } = useRangeState();
+  const { get, set } = useUrlState();
+  const period = useReportPeriod('mtd');
   const opts = useParamOptions('sum');
-  const month = get('month') ?? max.slice(0, 7);
   const params = (
     get('params') ??
     opts
@@ -182,7 +181,7 @@ function Monthly() {
     .split(',')
     .filter(Boolean)
     .slice(0, 4);
-  const query = { month, params: params.join(',') };
+  const query = { ...period.query, params: params.join(',') };
   const q = useReport('monthly', query, params.length > 0);
   const first = params[0];
   const colours = [C.brand, C.purple, C.teal, C.warning];
@@ -193,9 +192,7 @@ function Monthly() {
       ready={params.length > 0}
       filters={
         <>
-          <FilterField label="Month">
-            <MonthNav value={month} onChange={(m) => set({ month: m })} min={min} max={max} />
-          </FilterField>
+          {period.field}
           <FilterField label="Parameters">
             <ParamPicker
               options={opts}
@@ -238,12 +235,18 @@ function Monthly() {
 
 // ---------------------------------------------------------------- RPT-04…06 custom
 function Custom() {
-  const { range, setRange, min, max, get, set } = useRangeState(30);
+  const { get, set } = useUrlState();
+  const period = useReportPeriod('range');
+  const stdFilter = useStandardState();
   const { can } = usePlant();
   const opts = useParamOptions('any');
   const picked = (get('params') ?? '').split(',').filter(Boolean);
   // no pick = the API's default set of key parameters
-  const query = { from: range.from, to: range.to, params: picked.length ? picked.join(',') : undefined };
+  const query = {
+    ...period.query,
+    params: picked.length ? picked.join(',') : undefined,
+    standard: stdFilter.param,
+  };
   const q = useReport('custom', query);
   const showRevenue = can('revenue.view');
   const meta = (q.data?.meta ?? {}) as { calendarDays?: number; dataDays?: number };
@@ -254,9 +257,7 @@ function Custom() {
       query={query}
       filters={
         <>
-          <FilterField label="Dates">
-            <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
-          </FilterField>
+          {period.field}
           <FilterField label="Parameters">
             <ParamPicker
               options={opts}
@@ -265,6 +266,7 @@ function Custom() {
               emptyMeans="Default key parameters"
             />
           </FilterField>
+          {stdFilter.field}
         </>
       }
     >
@@ -273,7 +275,7 @@ function Custom() {
           title="Days in period"
           value={meta.calendarDays ?? null}
           loading={!q.data}
-          caption={`${fmtDate(range.from)} → ${fmtDate(range.to)}`}
+          caption={`${fmtDate(period.from)} → ${fmtDate(period.to)}`}
         />
         <StatCard title="Days with data" value={meta.dataDays ?? null} loading={!q.data} iconTone="success" />
         {showRevenue && (
@@ -301,11 +303,12 @@ function Custom() {
 
 // ---------------------------------------------------------------- RPT-07 trend
 function Trend() {
-  const { range, setRange, min, max, get, set } = useRangeState(60);
+  const { get, set } = useUrlState();
+  const period = useReportPeriod('range', 60);
   const opts = useParamOptions('any');
   const stdFilter = useStandardState();
   const param = get('param') ?? opts[0]?.value;
-  const query = { param, from: range.from, to: range.to, standard: stdFilter.param };
+  const query = { param, ...period.query, standard: stdFilter.param };
   const q = useReport('trend', query, !!param);
   const rows = q.data?.rows ?? [];
   const vals = rows.map((r) => num(r.value)).filter((v): v is number => v !== null);
@@ -327,9 +330,7 @@ function Trend() {
               options={opts.map((o) => ({ value: o.value, label: o.label, hint: o.unit }))}
             />
           </FilterField>
-          <FilterField label="Dates">
-            <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
-          </FilterField>
+          {period.field}
           {stdFilter.field}
         </>
       }
@@ -377,10 +378,11 @@ function Trend() {
 
 // ---------------------------------------------------------------- RPT-08/09 stock ledger
 function StockLedger() {
-  const { range, setRange, min, max, get, set } = useRangeState(30);
+  const { get, set } = useUrlState();
+  const period = useReportPeriod('mtd');
   const items = useStockItems();
   const item = get('item') ?? items[0]?.value;
-  const query = { item, from: range.from, to: range.to };
+  const query = { item, ...period.query };
   const q = useReport('stock-ledger', query, !!item);
   const meta = (q.data?.meta ?? {}) as { daysOfStockLeft?: number | null; avgDailyConsumption?: number };
   const last = q.data?.rows.at(-1);
@@ -403,9 +405,7 @@ function StockLedger() {
               options={items.map((i) => ({ value: i.value, label: i.label }))}
             />
           </FilterField>
-          <FilterField label="Dates">
-            <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
-          </FilterField>
+          {period.field}
         </>
       }
     >
@@ -450,8 +450,8 @@ function StockLedger() {
 
 // ---------------------------------------------------------------- RPT-10 cash book
 function CashBook() {
-  const { range, setRange, min, max } = useRangeState(30);
-  const query = { from: range.from, to: range.to };
+  const period = useReportPeriod('mtd');
+  const query = period.query;
   const q = useReport('cash-book', query);
   const f = q.data?.footer?.[0];
   return (
@@ -459,9 +459,7 @@ function CashBook() {
       slug="cash-book"
       query={query}
       filters={
-        <FilterField label="Dates">
-          <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
-        </FilterField>
+        <>{period.field}</>
       }
     >
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
@@ -492,11 +490,12 @@ function CashBook() {
 // ---------------------------------------------------------------- RPT-11 lab compliance
 const SIDE_LABEL = { outlet: 'Outlet', inlet: 'Inlet', both: 'Inlet & outlet' } as const;
 function LabCompliance() {
-  const { range, setRange, min, max, get, set } = useRangeState(90);
+  const { get, set } = useUrlState();
+  const period = useReportPeriod('range', 90);
   const rawSide = get('side');
   const side: keyof typeof SIDE_LABEL = rawSide === 'inlet' || rawSide === 'both' ? rawSide : 'outlet';
   const std = useStandardState();
-  const query = { side, from: range.from, to: range.to, standard: std.param };
+  const query = { side, ...period.query, standard: std.param };
   const q = useReport('lab-compliance', query);
   const summary = ((q.data?.meta ?? {}) as { summary?: Record<string, number> }).summary ?? {};
   const bars = Object.entries(summary).map(([label, value]) => ({ label, value }));
@@ -516,9 +515,7 @@ function LabCompliance() {
               options={Object.entries(SIDE_LABEL).map(([value, label]) => ({ value, label }))}
             />
           </FilterField>
-          <FilterField label="Dates">
-            <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
-          </FilterField>
+          {period.field}
           {std.field}
         </>
       }
@@ -565,12 +562,13 @@ const SUBMISSION_LABEL: Record<SubmissionStatus, string> = {
 };
 
 function Submissions() {
-  const { range, setRange, min, max, get, set } = useRangeState(30);
+  const { get, set } = useUrlState();
+  const period = useReportPeriod('mtd');
   const raw = get('status');
   const status: SubmissionStatus = SUBMISSION_STATUSES.includes(raw as SubmissionStatus)
     ? (raw as SubmissionStatus)
     : 'all';
-  const query = { from: range.from, to: range.to, status: status === 'all' ? undefined : status };
+  const query = { ...period.query, status: status === 'all' ? undefined : status };
   const q = useReport('submissions', query);
   // Counts come from meta so they stay over the whole range; the status filter narrows the table only.
   const meta = (q.data?.meta ?? {}) as Partial<Record<SubmissionStatus | 'total', number>>;
@@ -580,9 +578,7 @@ function Submissions() {
       query={query}
       filters={
         <>
-          <FilterField label="Dates">
-            <DateRangePicker value={range} onChange={setRange} min={min} max={max} />
-          </FilterField>
+          {period.field}
           <FilterField label="Status">
             <Select
               size="sm"
