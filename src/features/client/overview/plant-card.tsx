@@ -2,14 +2,11 @@
 
 import { ArrowRight, CheckCircle2, ClipboardList, Clock, Gauge, Settings2, Table2 } from 'lucide-react';
 import Link from 'next/link';
-import { Sparkline } from '@/components/charts/sparkline';
-import { C } from '@/components/charts/theme';
 import { CountUp } from '@/components/motion/count-up';
 import { DeltaPill, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { ProgressBar } from '@/components/ui/misc';
-import { fmtDate, fmtDay, fmtNum, fmtPct } from '@/lib/format';
+import { fmtDate, fmtDay } from '@/lib/format';
 import { ROLE_LABEL } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { AlertItem, alertHref } from '../dashboard/parts';
@@ -36,12 +33,11 @@ function Tile({ code }: { code: string }) {
   );
 }
 
-/** PRD CA-01 plant card: status, yesterday's logsheet, headline KPI with sparkline, compliance, submissions, alerts. */
+/** Simplified plant card: status badge, logsheet status, primary KPI (no sparkline), top alerts, action buttons. */
 export function PlantCard({ p }: { p: OverviewPlant }) {
   const base = `/plants/${p.plantId}`;
   const pending = p.setupStatus === 'settings_pending';
   const exp = EXPECTED[p.expected.status];
-  const comp = p.compliance?.mtdPct ?? null;
 
   return (
     <Card className="hover:shadow-float flex h-full flex-col transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5">
@@ -55,7 +51,9 @@ export function PlantCard({ p }: { p: OverviewPlant }) {
             {p.name}
           </Link>
           <p className="text-ink-500 truncate text-xs">
-            {p.type} · {fmtNum(p.capacityMld)} MLD{p.city && ` · ${p.city}`} · {ROLE_LABEL[p.myRole] ?? p.myRole}
+            {p.type} · {p.city ?? ''}
+            {p.city ? ' · ' : ''}
+            {ROLE_LABEL[p.myRole] ?? p.myRole}
           </p>
         </div>
         <StatusBadge
@@ -83,6 +81,7 @@ export function PlantCard({ p }: { p: OverviewPlant }) {
         </div>
       ) : (
         <>
+          {/* Logsheet status pill */}
           <div className="mt-4 flex items-center justify-between gap-2">
             <span
               className={cn(
@@ -96,69 +95,31 @@ export function PlantCard({ p }: { p: OverviewPlant }) {
             {p.reportDate && <span className="text-ink-400 text-[11px]">data to {fmtDate(p.reportDate)}</span>}
           </div>
 
+          {/* Primary KPI — no sparkline */}
           {p.primary ? (
-            <div className="mt-4 grid grid-cols-[1fr_auto] items-end gap-3">
-              <div className="min-w-0">
-                <p className="text-ink-500 truncate text-xs font-medium">{p.primary.name}, latest day</p>
-                <p className="mt-1 flex items-baseline gap-1.5">
-                  <span className="text-ink-900 text-[28px] leading-none font-semibold tracking-tight">
-                    <CountUp
-                      value={p.primary.today}
-                      format={(n) => fmtUnitValue(n, p.primary!.unit, p.primary!.decimals)}
-                    />
-                  </span>
-                  <span className="text-ink-500 text-xs">{unitLabel(p.primary.unit)}</span>
-                </p>
-                <div className="mt-2 flex items-center gap-2">
-                  <DeltaPill {...(badgeDelta(p.primary.badge) ?? { value: null })} />
-                  <span className="text-ink-500 truncate text-[11px]">
-                    MTD avg {fmtUnitValue(p.primary.mtdAvg, p.primary.unit, p.primary.decimals)}/day
-                  </span>
-                </div>
-              </div>
-              <div className="w-28">
-                <Sparkline
-                  values={p.spark.map((s) => s.value)}
-                  height={48}
-                  color={p.primary.badge.colour === 'red' ? C.danger : C.brand}
-                />
+            <div className="mt-4">
+              <p className="text-ink-500 truncate text-xs font-medium">{p.primary.name}, latest day</p>
+              <p className="mt-1 flex items-baseline gap-1.5">
+                <span className="text-ink-900 text-[28px] leading-none font-semibold tracking-tight">
+                  <CountUp
+                    value={p.primary.today}
+                    format={(n) => fmtUnitValue(n, p.primary!.unit, p.primary!.decimals)}
+                  />
+                </span>
+                <span className="text-ink-500 text-xs">{unitLabel(p.primary.unit)}</span>
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <DeltaPill {...(badgeDelta(p.primary.badge) ?? { value: null })} />
+                <span className="text-ink-500 truncate text-[11px]">
+                  MTD avg {fmtUnitValue(p.primary.mtdAvg, p.primary.unit, p.primary.decimals)}/day
+                </span>
               </div>
             </div>
           ) : (
             <p className="rounded-inner bg-canvas text-ink-500 mt-4 px-4 py-3 text-xs">No submitted logsheet yet.</p>
           )}
 
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <div>
-              <div className="text-ink-500 flex justify-between text-[11px]">
-                <span>Compliance</span>
-                <span className="text-ink-900 tabular font-semibold">{comp === null ? '—' : fmtPct(comp, 1)}</span>
-              </div>
-              <ProgressBar
-                className="mt-1.5"
-                value={comp ?? 0}
-                max={100}
-                tone={comp === null ? 'brand' : comp >= 95 ? 'success' : comp >= 85 ? 'warning' : 'danger'}
-                height={6}
-              />
-            </div>
-            <div>
-              <div className="text-ink-500 flex justify-between text-[11px]">
-                <span>Logsheets, 30 days</span>
-                <span className="text-ink-900 tabular font-semibold">
-                  {p.submissions30d.submitted}/{p.submissions30d.days}
-                </span>
-              </div>
-              <ProgressBar
-                className="mt-1.5"
-                value={p.submissions30d.submitted}
-                max={p.submissions30d.days || 1}
-                tone={p.submissions30d.submitted < p.submissions30d.days ? 'warning' : 'success'}
-                height={6}
-              />
-            </div>
-          </div>
-
+          {/* Alerts — top 2 only */}
           {p.alerts.length > 0 && (
             <ul className="-mx-2 mt-3 space-y-0.5">
               {p.alerts.slice(0, 2).map((a, i) => (
@@ -177,6 +138,7 @@ export function PlantCard({ p }: { p: OverviewPlant }) {
             </ul>
           )}
 
+          {/* Action buttons */}
           <div className="border-line mt-auto flex flex-wrap gap-2 border-t border-dashed pt-4">
             <Button asChild size="sm">
               <Link href={`${base}/dashboard`}>

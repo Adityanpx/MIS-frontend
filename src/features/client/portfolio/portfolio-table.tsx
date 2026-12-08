@@ -2,13 +2,14 @@
 
 import { CircleCheck, Factory, Search } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
+import { Sparkline } from '@/components/charts/sparkline';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { EmptyState, ProgressBar } from '@/components/ui/misc';
+import { EmptyState } from '@/components/ui/misc';
 import { DataTable, type Column } from '@/components/ui/table';
 import { Segmented } from '@/components/ui/tabs';
-import { DASH, fmtAuto, fmtMillion, fmtMoney0, fmtNum, fmtPct } from '@/lib/format';
+import { DASH, fmtCompact, fmtNum, fmtPct } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { PortfolioRow, PortfolioSummary } from '../engine-types';
 import { EXTRA_LOGSHEET, HEALTH_META, canOpenPlant, urgency } from './portfolio-ui';
@@ -33,63 +34,54 @@ function LogsheetCell({ r }: { r: PortfolioRow }) {
   return <StatusBadge status={s} size="sm" />;
 }
 
-function VarDot({ flag }: { flag: string }) {
-  if (flag !== 'bad') return null;
-  return <span className="bg-danger-500 ml-1 inline-block size-1.5 rounded-full" title="Off standard" />;
-}
-
-function KeyCell({ r }: { r: PortfolioRow }) {
-  const k = r.key;
-  if (!k) return <Muted>{DASH}</Muted>;
+/** ₹ variance: negative = behind contract. Colour-coded. */
+function VarianceCell({ r }: { r: PortfolioRow }) {
+  if (r.revenueVariance === null || !r.revenue) return <Muted>{DASH}</Muted>;
+  const v = r.revenueVariance; // already in ₹ millions
+  const formatted = fmtCompact(v * 1e6, { money: true });
+  const isNeg = v < 0;
+  const isPos = v > 0;
   return (
-    <div className="min-w-[140px]">
-      <div className="text-ink-400 truncate text-[11px]">{k.name}</div>
-      <div className="text-ink-900 tabular font-medium whitespace-nowrap">
-        <span className={cn(k.today.flag === 'bad' && 'text-danger-600')}>{fmtAuto(k.today.act)}</span>
-        <VarDot flag={k.today.flag} />
-        <span className="text-ink-400 ml-1 text-xs font-normal">{k.unit} today</span>
+    <div className="text-right">
+      <div
+        className={cn(
+          'tabular font-medium',
+          isNeg ? 'text-danger-600' : isPos ? 'text-success-600' : 'text-ink-600',
+        )}
+      >
+        {isPos ? '+' : ''}
+        {formatted}
       </div>
-      <Sub>
-        MTD{' '}
-        <span className={cn('tabular', k.mtd.flag === 'bad' ? 'text-danger-600' : 'text-ink-600')}>
-          {fmtAuto(k.mtd.act)}
-        </span>
-        <VarDot flag={k.mtd.flag} />
-        {k.mtd.std !== null && <> / {fmtAuto(k.mtd.std)}</>}
-      </Sub>
-    </div>
-  );
-}
-
-function RevenueCell({ r }: { r: PortfolioRow }) {
-  const v = r.revenue;
-  if (!v || v.mtdAct === null) return <Muted>{DASH}</Muted>;
-  const pct = v.achievementPct;
-  const tone = pct === null ? 'brand' : pct >= 100 ? 'success' : pct >= 90 ? 'warning' : 'danger';
-  return (
-    <div className="ml-auto w-[112px] text-right">
-      <div className="text-ink-900 tabular font-medium">{fmtMillion(v.mtdAct)}</div>
-      {pct !== null && (
-        <>
-          <ProgressBar value={Math.min(pct, 100)} tone={tone} height={4} className="mt-1.5" />
-          <Sub
-            className={cn(
-              tone === 'success' && 'text-success-600',
-              tone === 'warning' && 'text-warning-600',
-              tone === 'danger' && 'text-danger-600',
-            )}
-          >
-            {fmtPct(pct, 0)} of {fmtMillion(v.mtdStd)}
-          </Sub>
-        </>
+      {r.revenue.achievementPct !== null && (
+        <Sub className={cn(r.revenue.achievementPct < 90 && 'text-danger-600')}>
+          {fmtPct(r.revenue.achievementPct, 0)} of std
+        </Sub>
       )}
     </div>
   );
 }
 
+/** Compliance rate over the period + consecutive breach-free streak. */
 function ComplianceCell({ r }: { r: PortfolioRow }) {
   if (!r.hasData) return <Muted>{DASH}</Muted>;
   const c = r.compliance;
+
+  // Period compliance rate
+  const rateDisplay =
+    c.ratePeriod !== null ? (
+      <div
+        className={cn(
+          'tabular font-medium',
+          c.ratePeriod >= 1 ? 'text-success-600' : c.ratePeriod >= 0.9 ? 'text-warning-600' : 'text-danger-600',
+        )}
+      >
+        {fmtPct(c.ratePeriod * 100, 0)}
+      </div>
+    ) : (
+      <Muted>No data</Muted>
+    );
+
+  // Outlet status badge
   const outlet =
     c.outletToday === 'exceeded' ? (
       <Badge tone="danger" size="sm" dot>
@@ -97,67 +89,54 @@ function ComplianceCell({ r }: { r: PortfolioRow }) {
       </Badge>
     ) : c.outletToday === 'within' ? (
       <Badge tone="success" size="sm" dot>
-        Within limits
+        Within
       </Badge>
-    ) : (
-      <Badge tone="neutral" size="sm">
-        No lab data
-      </Badge>
-    );
-  const reg =
-    c.worstRegister === 'expired'
-      ? { label: 'BG/insurance expired', cls: 'text-danger-600' }
-      : c.worstRegister === 'expiring'
-        ? { label: 'BG/insurance expiring', cls: 'text-warning-600' }
-        : c.worstRegister === 'ok'
-          ? { label: 'Registers valid', cls: '' }
-          : { label: 'No registers', cls: '' };
+    ) : null;
+
   return (
     <div>
-      {outlet}
+      {rateDisplay}
       <Sub>
-        {c.outletEventsMtd} event{c.outletEventsMtd === 1 ? '' : 's'} MTD · <span className={reg.cls}>{reg.label}</span>
+        {c.streakClean > 0 && (
+          <span className="text-success-600">{c.streakClean}d clean</span>
+        )}
+        {c.streakClean > 0 && outlet && ' · '}
+        {outlet}
       </Sub>
     </div>
   );
 }
 
-function ChemicalsCell({ r }: { r: PortfolioRow }) {
-  if (!r.hasData) return <Muted>{DASH}</Muted>;
-  const c = r.chemicals;
-  if (c.tracked === 0) return <Muted>Not tracked</Muted>;
-  if (c.belowMin === 0 && c.aboveStdMtd === 0)
-    return (
-      <span className="text-success-600 inline-flex items-center gap-1 text-xs font-medium">
-        <CircleCheck className="size-3.5" /> OK
-      </span>
-    );
-  return (
-    <div className="space-y-0.5 text-xs whitespace-nowrap">
-      {c.belowMin > 0 && <div className="text-danger-600 font-medium">{c.belowMin} below min stock</div>}
-      {c.aboveStdMtd > 0 && <div className="text-warning-600">{c.aboveStdMtd} above std MTD</div>}
-    </div>
-  );
-}
-
-function AdminCell({ r }: { r: PortfolioRow }) {
-  if (!r.hasData) return <Muted>{DASH}</Muted>;
-  const a = r.administrative;
-  const cashBad =
-    a.cashInHand !== null && (a.cashInHand < 0 || (a.cashAlertLimit !== null && a.cashInHand < a.cashAlertLimit));
+/** Contract runway: days to omEnd, year X/Y, remaining ₹. */
+function RunwayCell({ r }: { r: PortfolioRow }) {
+  const rw = r.contractRunway;
+  if (!rw) return <Muted>{DASH}</Muted>;
+  const daysLabel = rw.daysToEnd <= 90 ? 'text-warning-600' : '';
   return (
     <div className="text-xs whitespace-nowrap">
-      <div className={cn('tabular font-medium', cashBad ? 'text-danger-600' : 'text-ink-900')}>
-        {a.cashInHand === null ? DASH : fmtMoney0(a.cashInHand)}
-        <span className="text-ink-400 ml-1 font-normal">cash</span>
+      <div className={cn('tabular font-medium', daysLabel)}>
+        {fmtNum(rw.daysToEnd, 0)}d
       </div>
       <Sub>
-        <span className={cn(a.staffAbsentToday ? 'text-warning-600' : '')}>
-          {a.staffAbsentToday === null ? DASH : a.staffAbsentToday} absent
-        </span>
-        {' · '}
-        <span className={cn(a.safetyDeficit > 0 ? 'text-warning-600' : '')}>{a.safetyDeficit} safety short</span>
+        {rw.contractYear !== null && rw.totalYears !== null && (
+          <span>Yr {rw.contractYear}/{rw.totalYears}</span>
+        )}
+        {rw.remainingValue !== null && (
+          <>
+            {rw.contractYear !== null && ' · '}
+            {fmtCompact(rw.remainingValue * 1e6, { money: true })} left
+          </>
+        )}
       </Sub>
+    </div>
+  );
+}
+
+function SparkCell({ r }: { r: PortfolioRow }) {
+  if (!r.spark || r.spark.length === 0) return <Muted>{DASH}</Muted>;
+  return (
+    <div className="w-[72px]">
+      <Sparkline values={r.spark.map((s) => s.value)} height={28} />
     </div>
   );
 }
@@ -230,12 +209,27 @@ const columns: Column<PortfolioRow>[] = [
     },
   },
   { key: 'logsheet', header: 'Logsheet', sortKey: 'logsheet', cell: (r) => <LogsheetCell r={r} /> },
-  { key: 'key', header: 'Key parameter', cell: (r) => <KeyCell r={r} /> },
-  { key: 'revenue', header: 'Revenue MTD', align: 'right', sortKey: 'revenue', cell: (r) => <RevenueCell r={r} /> },
+  {
+    key: 'variance',
+    header: '₹ Variance',
+    align: 'right',
+    sortKey: 'variance',
+    cell: (r) => <VarianceCell r={r} />,
+  },
   { key: 'compliance', header: 'Compliance', cell: (r) => <ComplianceCell r={r} /> },
-  { key: 'chemicals', header: 'Chemicals', cell: (r) => <ChemicalsCell r={r} />, hideBelow: 'lg' },
-  { key: 'admin', header: 'Admin', cell: (r) => <AdminCell r={r} />, hideBelow: 'lg' },
+  {
+    key: 'runway',
+    header: 'Contract',
+    cell: (r) => <RunwayCell r={r} />,
+    hideBelow: 'lg',
+  },
   { key: 'maintenance', header: 'Maintenance', cell: (r) => <MaintenanceCell r={r} />, hideBelow: 'md' },
+  {
+    key: 'spark',
+    header: 'Trend',
+    cell: (r) => <SparkCell r={r} />,
+    hideBelow: 'lg',
+  },
   { key: 'issues', header: 'Issues', align: 'right', sortKey: 'issues', cell: (r) => <IssuesCell r={r} /> },
 ];
 
@@ -255,10 +249,10 @@ const SORTERS: Record<string, (a: PortfolioRow, b: PortfolioRow) => number> = {
   name: (a, b) => a.name.localeCompare(b.name),
   issues: (a, b) => urgency(a) - urgency(b),
   logsheet: (a, b) => LOGSHEET_RANK[a.logsheetStatus] - LOGSHEET_RANK[b.logsheetStatus],
-  revenue: (a, b) => (a.revenue?.achievementPct ?? -1) - (b.revenue?.achievementPct ?? -1),
+  variance: (a, b) => (a.revenueVariance ?? -Infinity) - (b.revenueVariance ?? -Infinity),
 };
 
-/** One row per plant with the five MIS areas side by side; row click opens the plant dashboard on the same date. */
+/** One row per plant with ₹ variance, compliance, contract runway, sparkline, issues. */
 export function PortfolioTable({
   rows,
   summary,
@@ -272,7 +266,7 @@ export function PortfolioTable({
 }) {
   const [filter, setFilter] = useState<HealthFilter>('all');
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState('-issues');
+  const [sort, setSort] = useState('-variance');
 
   const counts = useMemo(
     () => ({
@@ -369,9 +363,9 @@ export function PortfolioTable({
             }
           />
           <Total
-            label="Revenue MTD"
-            value={rev ? fmtMillion(rev.act) : DASH}
-            hint={rev ? `of ${fmtMillion(rev.std)} standard` : 'No revenue data'}
+            label="Revenue (period)"
+            value={rev ? fmtCompact(rev.act * 1e6, { money: true }) : DASH}
+            hint={rev ? `of ${fmtCompact(rev.std * 1e6, { money: true })} standard` : 'No revenue data'}
           />
           <Total
             label="Open breakdowns"
