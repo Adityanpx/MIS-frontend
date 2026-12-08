@@ -14,7 +14,7 @@ import { EmptyState, ProgressBar, Spinner } from '@/components/ui/misc';
 import { Select } from '@/components/ui/select';
 import { errorMessage } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
-import { todayIST } from '@/lib/dates';
+import { addDays, todayIST } from '@/lib/dates';
 import { fmtDate, fmtMillion, fmtPct } from '@/lib/format';
 import { IssuesPanel } from './issues-panel';
 import { STANDARD_LABEL } from './portfolio-ui';
@@ -40,8 +40,11 @@ export function PortfolioView() {
   }, [auth.status, profile, allowed, router]);
 
   const today = todayIST();
+  const yesterday = addDays(today, -1);
   const rawDate = sp.get('date');
-  const date = isIsoDate(rawDate) && rawDate <= today ? rawDate : today;
+  // Default to yesterday: today's logsheet is almost never submitted yet, so defaulting to today
+  // fills the screen with false "missing logsheet" warnings for every plant.
+  const date = isIsoDate(rawDate) && rawDate <= today ? rawDate : yesterday;
   const rawStd = sp.get('standard');
   const standard: StandardParam = rawStd === 'actual' || rawStd === 'bidding' ? rawStd : 'primary';
 

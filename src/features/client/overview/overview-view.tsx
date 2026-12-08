@@ -64,6 +64,8 @@ export function OverviewView() {
   const t = o?.totals;
   const submittedPct = t && t.expected > 0 ? (t.submitted / t.expected) * 100 : null;
   const first = profile?.user.name.split(' ')[0] ?? '';
+  const ah = t?.accountHealth;
+  const restricted = ah ? ah.grace + ah.readOnly + ah.suspended : 0;
 
   return (
     <>
@@ -112,7 +114,14 @@ export function OverviewView() {
             title="Plants live"
             icon={<Factory />}
             value={t?.live}
-            caption={t && `of ${fmtNum(t.plants)} plants${t.settingsPending ? ` · ${t.settingsPending} in setup` : ''}`}
+            caption={
+              t &&
+              `of ${fmtNum(t.plants)} plants${t.settingsPending ? ` · ${t.settingsPending} in setup` : ''}${
+                restricted > 0
+                  ? ` · ${restricted} restricted${ah?.suspended ? ` (${ah.suspended} suspended)` : ''}`
+                  : ''
+              }`
+            }
           />
         </StaggerItem>
         <StaggerItem>

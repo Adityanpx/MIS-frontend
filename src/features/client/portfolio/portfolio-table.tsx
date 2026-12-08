@@ -33,6 +33,11 @@ function LogsheetCell({ r }: { r: PortfolioRow }) {
   return <StatusBadge status={s} size="sm" />;
 }
 
+function VarDot({ flag }: { flag: string }) {
+  if (flag !== 'bad') return null;
+  return <span className="bg-danger-500 ml-1 inline-block size-1.5 rounded-full" title="Off standard" />;
+}
+
 function KeyCell({ r }: { r: PortfolioRow }) {
   const k = r.key;
   if (!k) return <Muted>{DASH}</Muted>;
@@ -41,6 +46,7 @@ function KeyCell({ r }: { r: PortfolioRow }) {
       <div className="text-ink-400 truncate text-[11px]">{k.name}</div>
       <div className="text-ink-900 tabular font-medium whitespace-nowrap">
         <span className={cn(k.today.flag === 'bad' && 'text-danger-600')}>{fmtAuto(k.today.act)}</span>
+        <VarDot flag={k.today.flag} />
         <span className="text-ink-400 ml-1 text-xs font-normal">{k.unit} today</span>
       </div>
       <Sub>
@@ -48,6 +54,7 @@ function KeyCell({ r }: { r: PortfolioRow }) {
         <span className={cn('tabular', k.mtd.flag === 'bad' ? 'text-danger-600' : 'text-ink-600')}>
           {fmtAuto(k.mtd.act)}
         </span>
+        <VarDot flag={k.mtd.flag} />
         {k.mtd.std !== null && <> / {fmtAuto(k.mtd.std)}</>}
       </Sub>
     </div>

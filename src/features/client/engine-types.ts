@@ -656,6 +656,12 @@ export interface Overview {
     submitted: number;
     alerts: Record<AlertLevel, number>;
     revenueMtd: { act: number; std: number; badge: Badge };
+    accountHealth?: {
+      active: number;
+      grace: number;
+      readOnly: number;
+      suspended: number;
+    };
   };
 }
 
