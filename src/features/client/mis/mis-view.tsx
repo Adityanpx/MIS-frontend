@@ -26,7 +26,7 @@ import { EmptyState, Skeleton, Spinner } from '@/components/ui/misc';
 import { Select } from '@/components/ui/select';
 import { clientApi, errorMessage } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
-import { addDays, isValidISODate, todayIST } from '@/lib/dates';
+import { addDays, endOfMonth, isValidISODate, todayIST } from '@/lib/dates';
 import { fmtDate, fmtDateTime, fmtMoney0 } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { qk } from '@/lib/query/keys';
@@ -47,9 +47,10 @@ import {
   type MisPeriod,
 } from './mis-tables';
 
-const PERIOD_OPTIONS: Array<{ value: MisPeriod; label: string }> = [
+const PERIOD_OPTIONS: Array<{ value: MisPeriod | 'year'; label: string }> = [
   { value: 'today', label: 'Daily' },
-  { value: 'mtd', label: 'Monthly (month to date)' },
+  { value: 'mtd', label: 'Monthly' },
+  { value: 'year', label: 'Yearly' },
   { value: 'utd', label: 'Up to date (UTD)' },
   { value: 'range', label: 'Custom (date range)' },
 ];
@@ -70,6 +71,21 @@ const KIND_NAME: Record<MisKind, string> = {
   bidding: 'Bidding standard',
   both: 'Actual & Bidding standards',
 };
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+const minStr = (a: string, b: string) => (a < b ? a : b);
 const isPeriod = (v: string | undefined): v is MisPeriod => !!v && v in PERIOD_NAME;
 const isKind = (v: string | undefined): v is MisKind => !!v && v in KIND_NAME;
 
@@ -200,16 +216,28 @@ export function MisView() {
   const rawPeriod = get('period');
   const rawKind = get('kind');
   // Daily by default; Custom = a from–to range (older links with period=all open as Daily)
-  const pick: MisPeriod = isPeriod(rawPeriod) && rawPeriod !== 'all' ? rawPeriod : rangeStart ? 'range' : 'today';
-  const custom = pick === 'range';
-  // a start date only applies to Custom: Daily / Monthly / UTD are always for the one picked date
-  const from = custom ? rangeStart : null;
+  // Yearly = the range 1-Jan → 31-Dec (or today) of the picked year; the tables treat it as a date range
+  const yearMode = rawPeriod === 'year';
+  const pickYear = (date ?? today).slice(0, 4);
+  const yearEnd = minStr(`${pickYear}-12-31`, today);
+  const pick: MisPeriod = yearMode
+    ? 'range'
+    : isPeriod(rawPeriod) && rawPeriod !== 'all'
+      ? rawPeriod
+      : rangeStart
+        ? 'range'
+        : 'today';
+  const custom = pick === 'range' && !yearMode;
+  const uiPeriod = yearMode ? 'year' : pick;
+  // a start date only applies to Custom / Yearly: Daily / Monthly / UTD are always for the one picked date
+  const from = custom ? rangeStart : yearMode ? `${pickYear}-01-01` : null;
   const kind: MisKind = isKind(rawKind) ? rawKind : 'actual';
 
   const combined = sel.plant === ALL;
   const ids = sel.selected.map((p) => p.plantId);
   // one plant: no date = its latest day with data (the API decides); several plants: one common date
-  const qDate = combined ? (date ?? addDays(today, -1)) : date;
+  const effDate = yearMode ? yearEnd : date;
+  const qDate = combined ? (effDate ?? addDays(today, -1)) : effDate;
 
   const queries = useQueries({
     queries: ids.map((id) => ({
@@ -288,12 +316,39 @@ export function MisView() {
         : appliedFrom;
 
   const setPeriod = (v: string) => {
-    if (v === 'range') {
+    if (v === 'year') set({ period: 'year', date: minStr(`${reportDate.slice(0, 4)}-12-31`, today), from: null });
+    else if (v === 'range') {
       // start a Custom range on the last 7 days (never before the MIS start)
       const start = from ?? addDays(reportDate, -6);
       set({ period: 'range', date: reportDate, from: minDate && start < minDate ? minDate : start });
     } else set({ period: v === 'today' ? null : v, from: null });
   };
+  // Monthly: pick a month (and year); the report covers that whole month (up to today for the current one)
+  const minMonth = (minDate ?? today).slice(0, 7);
+  const maxMonth = today.slice(0, 7);
+  const selYear = reportDate.slice(0, 4);
+  const selMonth = reportDate.slice(5, 7);
+  const goMonth = (y: string, mm: string) => {
+    const k = `${y}-${mm}` < minMonth ? minMonth : `${y}-${mm}` > maxMonth ? maxMonth : `${y}-${mm}`;
+    set({ period: 'mtd', date: minStr(endOfMonth(`${k}-01`), today), from: null });
+  };
+  const goYear = (y: string) => set({ period: 'year', date: minStr(`${y}-12-31`, today), from: null });
+  const firstYear = Number(minMonth.slice(0, 4));
+  const yearOptions = Array.from({ length: Number(maxMonth.slice(0, 4)) - firstYear + 1 }, (_, i) => ({
+    value: String(firstYear + i),
+    label: String(firstYear + i),
+  }));
+  const monthOptions = MONTH_NAMES.map((n, i) => {
+    const k = `${selYear}-${String(i + 1).padStart(2, '0')}`;
+    return { value: String(i + 1).padStart(2, '0'), label: n, disabled: k < minMonth || k > maxMonth };
+  });
+  const selection =
+    uiPeriod === 'mtd'
+      ? `Monthly · ${MONTH_NAMES[Number(selMonth) - 1]} ${selYear}`
+      : uiPeriod === 'year'
+        ? `Yearly · ${selYear}`
+        : PERIOD_NAME[period];
+
   const goRange = (r: { from: string; to: string }) =>
     set({ date: r.to, from: r.from < r.to ? r.from : null, period: r.from < r.to ? 'range' : null });
 
@@ -361,21 +416,50 @@ export function MisView() {
       <Card padded={false} className="no-print mb-3 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
           <FilterField label="Period" className="w-full sm:w-[200px]">
-            <Select size="sm" aria-label="Period" value={pick} onValueChange={setPeriod} options={PERIOD_OPTIONS} />
+            <Select size="sm" aria-label="Period" value={uiPeriod} onValueChange={setPeriod} options={PERIOD_OPTIONS} />
           </FilterField>
-          <FilterField label={custom ? 'Dates' : 'Date'}>
-            {custom ? (
-              <DateRangePicker
-                className="w-full justify-between sm:w-auto"
-                value={{ from: from ?? appliedFrom, to: reportDate }}
-                onChange={goRange}
-                min={minDate}
-                max={today}
-              />
-            ) : (
-              <DateNav value={reportDate} onChange={(d) => set({ date: d, from: null })} min={minDate} max={today} />
-            )}
-          </FilterField>
+          {uiPeriod === 'mtd' && (
+            <>
+              <FilterField label="Month" className="w-full sm:w-[160px]">
+                <Select
+                  size="sm"
+                  aria-label="Month"
+                  value={selMonth}
+                  onValueChange={(mm) => goMonth(selYear, mm)}
+                  options={monthOptions}
+                />
+              </FilterField>
+              <FilterField label="Year" className="w-full sm:w-[110px]">
+                <Select
+                  size="sm"
+                  aria-label="Year"
+                  value={selYear}
+                  onValueChange={(y) => goMonth(y, selMonth)}
+                  options={yearOptions}
+                />
+              </FilterField>
+            </>
+          )}
+          {uiPeriod === 'year' && (
+            <FilterField label="Year" className="w-full sm:w-[120px]">
+              <Select size="sm" aria-label="Year" value={selYear} onValueChange={goYear} options={yearOptions} />
+            </FilterField>
+          )}
+          {(uiPeriod === 'today' || uiPeriod === 'utd' || custom) && (
+            <FilterField label={custom ? 'Dates' : 'Date'}>
+              {custom ? (
+                <DateRangePicker
+                  className="w-full justify-between sm:w-auto"
+                  value={{ from: from ?? appliedFrom, to: reportDate }}
+                  onChange={goRange}
+                  min={minDate}
+                  max={today}
+                />
+              ) : (
+                <DateNav value={reportDate} onChange={(d) => set({ date: d, from: null })} min={minDate} max={today} />
+              )}
+            </FilterField>
+          )}
           <PlantFilters selection={sel} allowAll />
           <FilterField label="Standard" className="w-full sm:w-[190px]">
             <Select
@@ -389,13 +473,19 @@ export function MisView() {
         </div>
       </Card>
       <p className="no-print text-ink-500 mb-6 px-1 text-sm">
-        <span className="text-ink-400">{coveredFrom === reportDate ? 'Date' : 'Dates'}:</span>{' '}
-        <span className="text-ink-900 tabular font-semibold">{dateText(coveredFrom, reportDate)}</span>
+        <span className="text-ink-400">Showing:</span>{' '}
+        <span className="text-ink-900 tabular font-semibold">
+          {selection} · {dateText(coveredFrom, reportDate)}
+        </span>
+        <span className="text-ink-400">
+          {' '}
+          · {label || 'Plant'} · {KIND_NAME[kind]}
+        </span>
       </p>
 
       {/* what a printed page shows in place of the filter bar */}
       <p className="mb-4 hidden text-sm font-semibold print:block">
-        {label} · {dateText(coveredFrom, reportDate)} · {PERIOD_NAME[period]} · {KIND_NAME[kind]}
+        {label} · {dateText(coveredFrom, reportDate)} · {selection} · {KIND_NAME[kind]}
       </p>
 
       {nothing && (
