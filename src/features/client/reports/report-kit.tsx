@@ -1,13 +1,18 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { FileDown, FileSpreadsheet, TableProperties } from 'lucide-react';
+import { ChevronDown, FileDown, FileSpreadsheet, TableProperties } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
-import { EmptyState, Skeleton } from '@/components/ui/misc';
+import { DateNav } from '@/components/date/date-nav';
+import { DateRangePicker } from '@/components/date/date-range-picker';
+import { SearchInput } from '@/components/ui/input';
+import { Checkbox, EmptyState, Skeleton } from '@/components/ui/misc';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Select } from '@/components/ui/select';
 import { DataTable, type Column } from '@/components/ui/table';
 import { clientApi, errorMessage } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
@@ -17,6 +22,7 @@ import { qk } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 import type { ReportTable } from '../engine-types';
 import type { LogsheetForm } from '../logsheet/types';
+import { FilterField } from '../company-filter';
 import { usePlant } from '../plant-context';
 import { useSettings } from '../settings/queries';
 
@@ -221,4 +227,179 @@ export function ReportTableCard({
       )}
     </Card>
   );
+}
+
+/**
+ * Compact multi-select for parameter codes. Replaces the row of toggle chips that used to sit in the
+ * filter bar: with twenty-odd parameters those chips wrapped over three lines and dominated the page,
+ * so the picks live behind one control here and the bar stays a single row.
+ */
+export function ParamPicker({
+  options,
+  value,
+  onChange,
+  max,
+  placeholder = 'Choose parameters',
+  emptyMeans,
+}: {
+  options: Array<{ value: string; label: string; unit?: string }>;
+  value: string[];
+  onChange: (next: string[]) => void;
+  /** Hard cap (the monthly report takes at most four series). */
+  max?: number;
+  placeholder?: string;
+  /** What an empty selection means, shown on the trigger (the custom report falls back to a default set). */
+  emptyMeans?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const full = max !== undefined && value.length >= max;
+  const shown = options.filter((o) => o.label.toLowerCase().includes(q.trim().toLowerCase()));
+  const labelOf = (code: string) => options.find((o) => o.value === code)?.label ?? code;
+  const toggle = (code: string) => {
+    if (value.includes(code)) return onChange(value.filter((c) => c !== code));
+    onChange(max === undefined ? [...value, code] : [...value, code].slice(-max));
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="border-line bg-canvas text-ink-900 hover:border-ink-300 focus:border-brand-500 focus:ring-brand-500/12 flex h-9 w-[260px] items-center justify-between gap-2 rounded-full border px-3.5 text-left text-[13px] transition-[border-color,box-shadow] focus:ring-4 focus:outline-none"
+        >
+          <span className={cn('truncate', value.length === 0 && 'text-ink-400')}>
+            {value.length === 0 ? (emptyMeans ?? placeholder) : value.map(labelOf).join(', ')}
+          </span>
+          <span className="flex shrink-0 items-center gap-1.5">
+            {value.length > 0 && (
+              <span className="bg-brand-50 text-brand-600 rounded-full px-1.5 text-[11px] font-semibold">
+                {value.length}
+                {max !== undefined && `/${max}`}
+              </span>
+            )}
+            <ChevronDown className="text-ink-400 size-4" />
+          </span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[300px] p-0">
+        <div className="border-line border-b p-2">
+          <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a parameter…" />
+        </div>
+        <ul className="scrollbar-thin max-h-64 overflow-y-auto p-1">
+          {shown.length === 0 && <li className="text-ink-400 px-3 py-6 text-center text-xs">No match</li>}
+          {shown.map((o) => {
+            const on = value.includes(o.value);
+            return (
+              <li key={o.value}>
+                <button
+                  type="button"
+                  onClick={() => toggle(o.value)}
+                  // At the cap an unselected row still works: picking one drops the oldest rather than dead-ending.
+                  className={cn(
+                    'hover:bg-muted-bg flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px]',
+                    !on && full && 'opacity-60',
+                  )}
+                >
+                  <Checkbox checked={on} onCheckedChange={() => toggle(o.value)} aria-label={o.label} />
+                  <span className="text-ink-900 min-w-0 flex-1 truncate">{o.label}</span>
+                  {o.unit && <span className="text-ink-400 shrink-0 text-[11px]">{o.unit}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="border-line text-ink-400 flex items-center justify-between border-t px-3 py-2 text-[11px]">
+          <span>
+            {value.length} selected{max !== undefined && ` · up to ${max}`}
+          </span>
+          {value.length > 0 && (
+            <button type="button" onClick={() => onChange([])} className="text-ink-600 hover:text-ink-900 font-medium">
+              Clear
+            </button>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Shared period control (the same one the MIS report uses)
+// ---------------------------------------------------------------------------
+
+export type ReportPeriod = 'today' | 'mtd' | 'utd' | 'range';
+const PERIOD_OPTIONS: Array<{ value: ReportPeriod; label: string }> = [
+  { value: 'today', label: 'Daily' },
+  { value: 'mtd', label: 'Monthly (month to date)' },
+  { value: 'utd', label: 'Up to date (UTD)' },
+  { value: 'range', label: 'Custom (date range)' },
+];
+export const PERIOD_NAME: Record<ReportPeriod, string> = {
+  today: 'Daily',
+  mtd: 'Monthly',
+  utd: 'Up to date (UTD)',
+  range: 'Custom',
+};
+const isPeriod = (v: string | undefined): v is ReportPeriod => !!v && v in PERIOD_NAME;
+
+/**
+ * Period → Date(s), shared by every report so the filter bar reads the same as the MIS report's.
+ * The URL carries `period`, `date` (the end of the window) and, for Custom only, `from`:
+ *   Daily   from = to = date
+ *   Monthly from = the 1st of date's month
+ *   UTD     from = the plant's MIS start
+ *   Custom  from = whatever the user picked
+ * `defaultPeriod` lets a report open on the window that suits it (a cash book on the month, a trend
+ * on a custom stretch) without changing what any of the options then mean.
+ */
+export function useReportPeriod(defaultPeriod: ReportPeriod = 'mtd', customDays = 30) {
+  const { plant } = usePlant();
+  const { get, set } = useUrlState();
+  const yesterday = addDays(todayIST(), -1);
+  const max = yesterday > plant.omEnd ? plant.omEnd : yesterday;
+  const min = plant.misStart;
+  const clamp = (d: string) => (d < min ? min : d > max ? max : d);
+
+  const rawDate = get('date');
+  const to = clamp(rawDate && isValidISODate(rawDate) ? rawDate : max);
+  const rawFrom = get('from');
+  const period: ReportPeriod = isPeriod(get('period')) ? (get('period') as ReportPeriod) : defaultPeriod;
+
+  const startOf: Record<ReportPeriod, () => string> = {
+    today: () => to,
+    mtd: () => `${to.slice(0, 7)}-01`,
+    utd: () => min,
+    range: () => (rawFrom && isValidISODate(rawFrom) ? rawFrom : addDays(to, -(customDays - 1))),
+  };
+  const from = clamp(startOf[period]());
+
+  const setPeriod = (v: string) => {
+    if (!isPeriod(v)) return;
+    // Entering Custom seeds a visible window; leaving it drops `from` so the preset owns the start.
+    if (v === 'range') set({ period: 'range', date: to, from: clamp(addDays(to, -(customDays - 1))) });
+    else set({ period: v === defaultPeriod ? undefined : v, from: undefined });
+  };
+
+  const field = (
+    <>
+      <FilterField label="Period" className="w-full sm:w-[210px]">
+        <Select size="sm" aria-label="Period" value={period} onValueChange={setPeriod} options={PERIOD_OPTIONS} />
+      </FilterField>
+      <FilterField label={period === 'range' ? 'Dates' : 'Date'}>
+        {period === 'range' ? (
+          <DateRangePicker
+            value={{ from, to }}
+            onChange={(r) => set({ from: r.from, date: r.to })}
+            min={min}
+            max={max}
+          />
+        ) : (
+          <DateNav value={to} onChange={(d) => set({ date: d })} min={min} max={max} />
+        )}
+      </FilterField>
+    </>
+  );
+
+  return { period, from, to, min, max, field, query: { from, to } };
 }

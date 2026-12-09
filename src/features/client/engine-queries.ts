@@ -98,22 +98,33 @@ export function useSaveLayout(plantId: string) {
 // v1.1 queries
 // ---------------------------------------------------------------------------
 
+export type PortfolioPeriod = 'this_month' | 'last_month' | 'quarter' | 'contract_to_date';
+
 export interface PortfolioResponse {
   reportDate: string;
   /** Today in IST, per the server. */
   today: string;
   standard: 'bidding' | 'actual' | 'primary';
+  /** Period label echoed back (null for legacy date-only requests). */
+  period: PortfolioPeriod | null;
+  /** Resolved start of the period (null when no period). */
+  periodFrom: string | null;
   summary: PortfolioSummary;
   rows: PortfolioRow[];
   issues: PortfolioIssue[];
 }
 
-export function usePortfolio(date: string, standard: 'bidding' | 'actual' | 'primary' = 'primary') {
+export function usePortfolio(
+  date: string,
+  standard: 'bidding' | 'actual' | 'primary' = 'primary',
+  period?: PortfolioPeriod,
+) {
   return useQuery({
-    queryKey: qk.client.portfolio(date, standard),
-    queryFn: () => clientApi.get<PortfolioResponse>('/company/portfolio', { query: { date, standard } }),
+    queryKey: qk.client.portfolio(date, standard, period),
+    queryFn: () =>
+      clientApi.get<PortfolioResponse>('/company/portfolio', { query: { date, standard, period } }),
     enabled: useSignedIn() && !!date,
     staleTime: 30_000,
-    placeholderData: keepPreviousData, // keep the screen while the next date loads
+    placeholderData: keepPreviousData,
   });
 }

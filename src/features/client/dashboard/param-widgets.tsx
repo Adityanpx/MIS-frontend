@@ -273,7 +273,38 @@ export function DashboardCardsV11Grid({
   );
 }
 
-/** Treated-water quality: one card per outlet parameter with the limit band, result chip and 5-month cone chart. */
+/**
+ * The last five completed months of a quality card, reduced to one figure.
+ * Months without data are skipped, so the average is over the months actually reported.
+ */
+function RecentAverage({ chart, unit }: { chart: QualityCard['chart']; unit: string }) {
+  const points = chart.months
+    .map((m, i) => ({ month: m, value: chart.values[i] ?? null }))
+    .filter((p): p is { month: string; value: number } => p.value !== null);
+  if (points.length === 0) {
+    return (
+      <p className="border-line text-ink-400 mt-auto border-t border-dashed pt-3 text-[11px]">
+        No data in the last five months
+      </p>
+    );
+  }
+  const avg = points.reduce((s, p) => s + p.value, 0) / points.length;
+  const span =
+    points.length === 1
+      ? points[0]!.month.slice(0, 3)
+      : `${points[0]!.month.slice(0, 3)}–${points[points.length - 1]!.month.slice(0, 3)}`;
+  return (
+    <div className="border-line mt-auto flex items-baseline justify-between border-t border-dashed pt-3">
+      <span className="text-ink-500 text-[11px]">
+        {points.length}-month average
+        <span className="text-ink-400"> · {span}</span>
+      </span>
+      <span className="text-ink-900 tabular text-sm font-semibold">{fmtUnitValue(avg, unit)}</span>
+    </div>
+  );
+}
+
+/** Treated-water quality: one card per outlet parameter with the limit band, result chip and recent average. */
 export function QualityGrid({ cards }: { cards: QualityCard[] }) {
   if (cards.length === 0) return null;
   return (
@@ -315,9 +346,7 @@ export function QualityGrid({ cards }: { cards: QualityCard[] }) {
                   <span>Limit {limit || '—'}</span>
                   <EventsChip events={q.events} />
                 </div>
-                <div className="-mx-1 mt-auto pt-4">
-                  <CardMiniChart chart={q.chart} unit={q.unit} height={100} reference={q.max} />
-                </div>
+                <RecentAverage chart={q.chart} unit={q.unit} />
               </Card>
             </StaggerItem>
           );

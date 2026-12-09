@@ -552,13 +552,29 @@ export interface PortfolioRow {
   } | null;
   /** ₹ million, month to date. */
   revenue: { mtdAct: number | null; mtdStd: number | null; achievementPct: number | null } | null;
+  /** ₹ variance: mtdAct - mtdStd (negative = behind contract). In ₹ millions. */
+  revenueVariance: number | null;
   chemicals: { tracked: number; aboveStdMtd: number; belowMin: number };
   compliance: {
     outletToday: 'within' | 'exceeded' | 'no_data';
     outletFailingToday: number;
     outletEventsMtd: number;
     worstRegister: 'ok' | 'expiring' | 'expired' | 'not_available';
+    /** Compliance rate over the period: fraction 0–1. null if no data. */
+    ratePeriod: number | null;
+    /** Consecutive breach-free days ending on reportDate. */
+    streakClean: number;
   };
+  /** Contract runway: days to omEnd, current contract year, remaining value. */
+  contractRunway: {
+    daysToEnd: number;
+    contractYear: number | null;
+    totalYears: number | null;
+    /** Remaining contractual value in ₹ millions. */
+    remainingValue: number | null;
+  } | null;
+  /** Last 14 days of key param values for sparkline. */
+  spark: Array<{ date: string; value: number | null }>;
   administrative: {
     staffAbsentToday: number | null;
     safetyDeficit: number;
@@ -639,23 +655,53 @@ export interface OverviewPlant {
   } | null;
   revenue: { mtdAct: number | null; mtdStd: number | null; badge: Badge } | null;
   compliance: DashboardSummary['compliance'] | null;
-  spark: Array<{ date: string; value: number | null }>;
   alerts: PlantAlert[];
   alertCount: Record<AlertLevel, number>;
+}
+
+export type ActionKind =
+  | 'returned_logsheet' | 'draft_logsheet' | 'pending_correction'
+  | 'lab_exceedance' | 'stock_critical' | 'register_expired' | 'breakdown_critical';
+
+export interface ActionItem {
+  id: string;
+  plantId: string;
+  plantCode: string;
+  kind: ActionKind;
+  title: string;
+  detail: string;
+  level: 'critical' | 'warning';
+}
+
+export type LcState = 'active' | 'grace' | 'read_only' | 'suspended' | 'terminated' | 'expired';
+
+export interface BillingCard {
+  state: LcState;
+  daysToNextChange: number | null;
+  nextState: LcState | null;
+  overdueAmount: number;
+  overdueInvoices: number;
+  worstInvoiceId: string | null;
 }
 
 export interface Overview {
   generatedAt: string;
   expectedDate: string;
   plants: OverviewPlant[];
+  actions: ActionItem[];
+  billing: BillingCard | null;
   totals: {
     plants: number;
     live: number;
     settingsPending: number;
     expected: number;
     submitted: number;
-    alerts: Record<AlertLevel, number>;
-    revenueMtd: { act: number; std: number; badge: Badge };
+    accountHealth: {
+      active: number;
+      grace: number;
+      readOnly: number;
+      suspended: number;
+    };
   };
 }
 

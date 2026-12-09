@@ -3,10 +3,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { clientApi, errorMessage } from '@/lib/api';
-import { usePortfolio, type PortfolioResponse } from '../engine-queries';
+import { usePortfolio, type PortfolioResponse, type PortfolioPeriod } from '../engine-queries';
 
 export { usePortfolio };
-export type { PortfolioResponse };
+export type { PortfolioResponse, PortfolioPeriod };
 
 /** Excel export of the screen (sheet "Plants" + sheet "Issues"): same endpoint with format=xlsx. */
 export function usePortfolioExport() {

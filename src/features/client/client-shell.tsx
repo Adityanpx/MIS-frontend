@@ -1,7 +1,7 @@
 'use client';
 
 import { LifeBuoy, Wallet } from 'lucide-react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useMemo, type ReactNode } from 'react';
 import { AppShell } from '@/components/shell/app-shell';
 import { Logo } from '@/components/shell/logo';
@@ -45,12 +45,21 @@ export function ClientShell({ children }: { children: ReactNode }) {
   const auth = useClientAuth();
   const profile = auth.profile!;
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const platform = usePublicPlatform();
 
+  /**
+   * Which plant the sidebar shows. Plant pages carry it in the path; the company pages (Reports, MIS)
+   * carry it in `?plant=` from their own filter, and the switcher has to follow that — reading only the
+   * remembered default left the sidebar naming a different plant than the page was reporting on.
+   * `?plant=all` (MIS across every plant) has no single plant, so the remembered one stands.
+   */
   const current = useMemo(() => {
-    const id = /^\/plants\/([^/]+)/.exec(pathname)?.[1];
+    const fromPath = /^\/plants\/([^/]+)/.exec(pathname)?.[1];
+    const fromQuery = searchParams.get('plant');
+    const id = fromPath ?? (fromQuery && fromQuery !== 'all' ? fromQuery : undefined);
     return profile.plants.find((p) => p.plantId === id) ?? defaultPlant(profile);
-  }, [pathname, profile]);
+  }, [pathname, searchParams, profile]);
   const nav = useMemo(() => clientNav(profile, current), [profile, current]);
   const commands = useMemo(() => clientCommands(profile, () => void auth.logout()), [profile, auth]);
   const role = profile.user.isClientAdmin

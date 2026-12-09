@@ -3,15 +3,15 @@
 import { AlertTriangle, ClipboardCheck, Download, Factory, IndianRupee, LayoutGrid } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
-import { DateNav } from '@/components/date/date-nav';
-import { StatCard } from '@/components/data/stat-card';
 import { Stagger, StaggerItem } from '@/components/motion/primitives';
+import { StatCard } from '@/components/data/stat-card';
 import { PageHeader } from '@/components/shell/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { EmptyState, ProgressBar, Spinner } from '@/components/ui/misc';
+import { EmptyState, Spinner } from '@/components/ui/misc';
 import { Select } from '@/components/ui/select';
+import { Segmented } from '@/components/ui/tabs';
 import { errorMessage } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
 import { todayIST } from '@/lib/dates';
@@ -19,14 +19,32 @@ import { fmtDate, fmtMillion, fmtPct } from '@/lib/format';
 import { IssuesPanel } from './issues-panel';
 import { STANDARD_LABEL } from './portfolio-ui';
 import { PortfolioTable } from './portfolio-table';
-import { usePortfolio, usePortfolioExport } from './queries';
+import { usePortfolio, usePortfolioExport, type PortfolioPeriod } from './queries';
 
 type StandardParam = 'primary' | 'actual' | 'bidding';
-const isIsoDate = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+const PERIOD_LABELS: Record<PortfolioPeriod, string> = {
+  this_month: 'This month',
+  last_month: 'Last month',
+  quarter: 'Quarter',
+  contract_to_date: 'Contract to date',
+};
+
+const PERIOD_OPTIONS: Array<{ value: PortfolioPeriod; label: string }> = [
+  { value: 'this_month', label: 'This month' },
+  { value: 'last_month', label: 'Last month' },
+  { value: 'quarter', label: 'Quarter' },
+  { value: 'contract_to_date', label: 'Contract to date' },
+];
+
+function isPeriod(v: string | null): v is PortfolioPeriod {
+  return !!v && v in PERIOD_LABELS;
+}
 
 /**
- * Company Portfolio (MGT-11): every plant on one screen for one date — KPI strip, the system-detected issues
- * grouped by plant, and one row per plant across the five MIS areas. Client Admin and Management (read-only).
+ * Company Portfolio (MGT-11): every plant on one screen — period-based KPI strip, system-detected issues
+ * grouped by plant, and one row per plant with ₹ variance, compliance rate, contract runway, sparkline.
+ * Client Admin and Management (read-only).
  */
 export function PortfolioView() {
   const auth = useClientAuth();
@@ -40,12 +58,12 @@ export function PortfolioView() {
   }, [auth.status, profile, allowed, router]);
 
   const today = todayIST();
-  const rawDate = sp.get('date');
-  const date = isIsoDate(rawDate) && rawDate <= today ? rawDate : today;
+  const rawPeriod = sp.get('period');
+  const period: PortfolioPeriod = isPeriod(rawPeriod) ? rawPeriod : 'this_month';
   const rawStd = sp.get('standard');
   const standard: StandardParam = rawStd === 'actual' || rawStd === 'bidding' ? rawStd : 'primary';
 
-  const q = usePortfolio(date, standard);
+  const q = usePortfolio(today, standard, period);
   const exportM = usePortfolioExport();
   const d = q.data;
   const s = d?.summary;
@@ -60,8 +78,11 @@ export function PortfolioView() {
     router.replace(`?${next.toString()}`, { scroll: false });
   };
 
-  const submittedPct = s && s.logsheets.expected > 0 ? (s.logsheets.submitted / s.logsheets.expected) * 100 : null;
   const revPct = s?.revenueMtd && s.revenueMtd.std !== 0 ? (s.revenueMtd.act / s.revenueMtd.std) * 100 : null;
+
+  const periodLabel = PERIOD_LABELS[period];
+  const rangeLabel =
+    d?.periodFrom && d?.reportDate ? `${fmtDate(d.periodFrom)} – ${fmtDate(d.reportDate)}` : periodLabel;
 
   return (
     <>
@@ -78,8 +99,8 @@ export function PortfolioView() {
         }
         subtitle={
           s
-            ? `${s.plants} plant${s.plants === 1 ? '' : 's'} · ${fmtDate(date)} · ${STANDARD_LABEL[standard]}`
-            : `${fmtDate(date)} · ${STANDARD_LABEL[standard]}`
+            ? `${s.plants} plant${s.plants === 1 ? '' : 's'} · ${rangeLabel} · ${STANDARD_LABEL[standard]}`
+            : `${periodLabel} · ${STANDARD_LABEL[standard]}`
         }
         actions={
           <>
@@ -95,12 +116,17 @@ export function PortfolioView() {
                 ]}
               />
             </div>
-            <DateNav value={date} max={today} onChange={(v) => update({ date: v === today ? null : v })} />
+            <Segmented
+              size="sm"
+              value={period}
+              onChange={(v) => update({ period: v === 'this_month' ? null : v })}
+              items={PERIOD_OPTIONS}
+            />
             <Button
               variant="secondary"
               loading={exportM.isPending}
               disabled={exportM.isPending || !d}
-              onClick={() => exportM.mutate({ date, standard })}
+              onClick={() => exportM.mutate({ date: today, standard })}
             >
               {!exportM.isPending && <Download className="size-4" />}
               Export Excel
@@ -151,20 +177,14 @@ export function PortfolioView() {
                 caption={
                   s &&
                   (s.logsheets.expected === 0
-                    ? `None due for ${fmtDate(date)}`
+                    ? 'None expected this period'
                     : [
                         s.logsheets.missing && `${s.logsheets.missing} missing`,
                         s.logsheets.draft && `${s.logsheets.draft} draft`,
                         s.logsheets.returned && `${s.logsheets.returned} returned`,
                       ]
                         .filter(Boolean)
-                        .join(' · ') || `All in for ${fmtDate(date)}`)
-                }
-                footer={
-                  s &&
-                  submittedPct !== null && (
-                    <ProgressBar value={submittedPct} tone={submittedPct < 100 ? 'warning' : 'success'} height={6} />
-                  )
+                        .join(' · ') || 'All submitted')
                 }
               />
             </StaggerItem>
@@ -186,7 +206,7 @@ export function PortfolioView() {
             <StaggerItem>
               <StatCard
                 loading={loading}
-                title="Revenue, month to date"
+                title="Revenue, period"
                 icon={<IndianRupee />}
                 iconTone="success"
                 value={s?.revenueMtd?.act ?? null}
@@ -196,7 +216,7 @@ export function PortfolioView() {
                   s &&
                   (s.revenueMtd
                     ? `${fmtPct(revPct, 1)} of ${fmtMillion(s.revenueMtd.std)} standard`
-                    : 'No revenue data for this date')
+                    : 'No revenue data')
                 }
               />
             </StaggerItem>
@@ -205,7 +225,7 @@ export function PortfolioView() {
           <IssuesPanel
             issues={d?.issues ?? []}
             rows={d?.rows ?? []}
-            date={date}
+            date={d?.reportDate ?? today}
             isClientAdmin={!!profile?.user.isClientAdmin}
             loading={loading}
           />
@@ -214,7 +234,7 @@ export function PortfolioView() {
             rows={d?.rows ?? []}
             summary={s}
             loading={loading}
-            onOpen={(plantId) => router.push(`/plants/${plantId}/dashboard/${date}`)}
+            onOpen={(plantId) => router.push(`/plants/${plantId}/dashboard/${d?.reportDate ?? today}`)}
           />
         </div>
       )}

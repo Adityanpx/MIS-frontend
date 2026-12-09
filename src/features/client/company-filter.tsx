@@ -130,7 +130,8 @@ export function PlantFilters({
   const { types, type, plant, inType, plants } = selection;
   return (
     <>
-      {types.length > 0 && (
+      {/* With a single plant type the dropdown is a choice between "All" and that one type: no-op, so hide it. */}
+      {types.length > 1 && (
         <FilterField label="Plant type" className="w-full sm:w-[220px]">
           <Select
             size="sm"
