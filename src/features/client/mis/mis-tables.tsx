@@ -24,15 +24,21 @@ import { flagText, perKindOf } from '../engine-ui';
 
 /* ------------------------------------------------------------------ table primitives (MIS look) */
 const th =
-  'h-9 whitespace-nowrap border-b border-line bg-surface px-3 text-[11px] font-medium uppercase tracking-wider text-ink-400';
+  'h-9 whitespace-nowrap border-b border-brand-700 bg-brand-800 px-3 text-[11px] font-semibold uppercase tracking-wider text-white';
 const td = 'h-11 whitespace-nowrap border-b border-dashed border-line px-3 text-[13px] tabular';
 /** First column stays visible while the wide table scrolls sideways. */
 const stickyCol = 'sticky left-0 z-[1] bg-surface';
+const thSticky = 'sticky left-0 z-[1] bg-brand-800';
+
+export { td as misTd, th as misTh };
 
 export function MisTableShell({ children, minWidth = 1100 }: { children: ReactNode; minWidth?: number }) {
   return (
     <div className="scrollbar-thin -mx-5 overflow-x-auto px-5 sm:-mx-6 sm:px-6">
-      <table className="w-full border-separate border-spacing-0" style={{ minWidth }}>
+      <table
+        className="[&_tbody_tr:nth-child(even)>td]:bg-brand-50! w-full border-separate border-spacing-0"
+        style={{ minWidth }}
+      >
         {children}
       </table>
     </div>
@@ -145,10 +151,10 @@ export function LabTable({
       <thead>
         {showGroupTitle && (
           <tr>
-            <th className={cn(th, stickyCol)} />
+            <th className={cn(th, thSticky)} />
             <th className={th} colSpan={1 + kinds.length} />
             {pers.map((per) => (
-              <th key={per} colSpan={heads(per).length} className={cn(th, groupBorder, 'text-ink-700 text-center')}>
+              <th key={per} colSpan={heads(per).length} className={cn(th, groupBorder, 'text-center')}>
                 {GROUP_LABEL[per]}
                 {per === 'range' && rangeLabel ? ` · ${rangeLabel}` : ''}
               </th>
@@ -156,7 +162,7 @@ export function LabTable({
           </tr>
         )}
         <tr>
-          <th className={cn(th, stickyCol, 'text-left')}>Parameter</th>
+          <th className={cn(th, thSticky, 'text-left')}>Parameter</th>
           <th className={cn(th, 'text-left')}>Unit</th>
           {kinds.map((k) => (
             <th key={k} className={cn(th, 'text-left')}>
@@ -254,7 +260,7 @@ export function RegistersTable({ registers }: { registers: MisReport['registers'
             'Premium',
             'Status',
           ].map((h, i) => (
-            <th key={h} className={cn(th, i === 0 && stickyCol, i >= 6 && i <= 7 ? 'text-right' : 'text-left')}>
+            <th key={h} className={cn(th, i === 0 && thSticky, i >= 6 && i <= 7 ? 'text-right' : 'text-left')}>
               {h}
             </th>
           ))}
@@ -420,7 +426,7 @@ function BreakdownTable({ rows, title, plantId }: { rows: BreakdownSummary[]; ti
           <tr>
             {['Equipment', 'Criticality', 'Since', 'Age', 'Fault', 'Impact', 'Status', 'Expected restore'].map(
               (h, i) => (
-                <th key={h} className={cn(th, i === 0 && stickyCol, 'text-left')}>
+                <th key={h} className={cn(th, i === 0 && thSticky, 'text-left')}>
                   {h}
                 </th>
               ),
@@ -693,10 +699,10 @@ export function SimpleParamTable({
       <thead>
         {showGroupTitle && (
           <tr>
-            <th className={cn(th, stickyCol)} />
+            <th className={cn(th, thSticky)} />
             <th className={th} />
             {pers.map((per) => (
-              <th key={per} colSpan={headsOf(per).length} className={cn(th, groupBorder, 'text-ink-700 text-center')}>
+              <th key={per} colSpan={headsOf(per).length} className={cn(th, groupBorder, 'text-center')}>
                 {GROUP_LABEL[per]}
                 {per === 'range' && rangeLabel ? ` · ${rangeLabel}` : ''}
               </th>
@@ -705,7 +711,7 @@ export function SimpleParamTable({
           </tr>
         )}
         <tr>
-          <th className={cn(th, stickyCol, 'text-left')}>Parameter</th>
+          <th className={cn(th, thSticky, 'text-left')}>Parameter</th>
           <th className={cn(th, 'text-left')}>Unit</th>
           {pers.map((per) =>
             headsOf(per).map((h, i) => (

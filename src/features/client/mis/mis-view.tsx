@@ -35,9 +35,13 @@ import { ALL, FilterField, PlantFilters, typeShort, usePlantSelection, useQueryS
 import type { CashBlock as Cash, MisReport, OnePeriod, SafetyRow, SnapshotPeriod, StaffRow } from '../engine-types';
 import { usePlantPdf } from '../pdf';
 import { combineMis, type PlantMis } from './combine';
+import { DailySheet, MisBanner, useDailySheet } from './daily-sheet';
 import {
   GROUP_LABEL,
   LabTable,
+  MisTableShell,
+  misTd,
+  misTh,
   periodsOf,
   RegistersTable,
   SafetyTable,
@@ -152,39 +156,46 @@ function CashBlock({
         ? (rangeLabel ?? 'in the range')
         : `· ${GROUP_LABEL[p]}`;
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_2fr]">
-      <div className={cn('rounded-inner p-5', low || (c.inHand ?? 0) < 0 ? 'bg-danger-50' : 'bg-premium text-white')}>
-        <p className={cn('text-xs font-medium', low ? 'text-danger-600' : 'text-brand-200')}>
-          Cash in hand on {fmtDate(reportDate)}
-          {combined ? ' · all plants' : ''}
+    <>
+      <MisTableShell minWidth={460}>
+        <thead>
+          <tr>
+            <th className={cn(misTh, 'text-left')}>Period</th>
+            <th className={cn(misTh, 'text-right')}>Spent</th>
+            <th className={cn(misTh, 'text-right')}>Received</th>
+          </tr>
+        </thead>
+        <tbody>
+          {pers.map((p) => (
+            <tr key={p}>
+              <td className={misTd}>{periodName(p).replace(/^· /, '')}</td>
+              <td className={cn(misTd, 'text-right')}>{fmtMoney0(per(p).spent)}</td>
+              <td className={cn(misTd, 'text-right')}>{fmtMoney0(per(p).received)}</td>
+            </tr>
+          ))}
+          <tr className="font-semibold">
+            <td className={misTd}>
+              Cash in hand on {fmtDate(reportDate)}
+              {combined ? ' · all plants' : ''}
+              {c.alertLimit !== null && (
+                <span className="text-ink-500 ml-2 text-xs font-normal">Alert below {fmtMoney0(c.alertLimit)}</span>
+              )}
+            </td>
+            <td
+              colSpan={2}
+              className={cn(misTd, 'text-right', (low || (c.inHand ?? 0) < 0) && 'text-danger-600 font-bold')}
+            >
+              {fmtMoney0(c.inHand)}
+            </td>
+          </tr>
+        </tbody>
+      </MisTableShell>
+      {c.description && pers.includes('today') && (
+        <p className="rounded-inner bg-canvas text-ink-700 mt-3 px-4 py-3 text-xs">
+          <span className="font-medium">Today&apos;s expense:</span> {c.description}
         </p>
-        <p className={cn('tabular mt-2 text-3xl font-bold tracking-tight', low ? 'text-danger-600' : 'text-white')}>
-          {fmtMoney0(c.inHand)}
-        </p>
-        {c.alertLimit !== null && (
-          <p className={cn('mt-2 text-xs', low ? 'text-danger-600' : 'text-brand-200')}>
-            Alert below {fmtMoney0(c.alertLimit)}
-          </p>
-        )}
-      </div>
-      <div className={cn('grid gap-3', pers.length > 1 ? 'grid-cols-2 xl:grid-cols-4' : 'grid-cols-2')}>
-        {pers.flatMap((p) => [
-          <div key={`${p}-s`} className="rounded-inner border-line border p-4">
-            <p className="text-ink-500 text-xs">Spent {periodName(p)}</p>
-            <p className="text-ink-900 tabular mt-1 text-lg font-semibold">{fmtMoney0(per(p).spent)}</p>
-          </div>,
-          <div key={`${p}-r`} className="rounded-inner border-line border p-4">
-            <p className="text-ink-500 text-xs">Received {periodName(p)}</p>
-            <p className="text-ink-900 tabular mt-1 text-lg font-semibold">{fmtMoney0(per(p).received)}</p>
-          </div>,
-        ])}
-        {c.description && pers.includes('today') && (
-          <p className="rounded-inner bg-canvas text-ink-700 col-span-full px-4 py-3 text-xs">
-            <span className="font-medium">Today&apos;s expense:</span> {c.description}
-          </p>
-        )}
-      </div>
-    </div>
+      )}
+    </>
   );
 }
 
@@ -348,6 +359,18 @@ export function MisView() {
       : uiPeriod === 'year'
         ? `Yearly · ${selYear}`
         : PERIOD_NAME[period];
+
+  // the day-by-day sheet: every period longer than one day (Monthly, Yearly, UTD, Custom)
+  const showSheet = !!m && coveredFrom < reportDate;
+  const sheet = useDailySheet(ids, showSheet ? coveredFrom : null, reportDate, showSheet);
+  const sheetTitle =
+    uiPeriod === 'mtd'
+      ? `Monthly Report – ${reportDate.slice(0, 7)}`
+      : uiPeriod === 'year'
+        ? `Yearly Report – ${selYear}`
+        : uiPeriod === 'utd'
+          ? 'Up to date Report'
+          : `Report – ${dateText(coveredFrom, reportDate)}`;
 
   const goRange = (r: { from: string; to: string }) =>
     set({ date: r.to, from: r.from < r.to ? r.from : null, period: r.from < r.to ? 'range' : null });
@@ -515,6 +538,12 @@ export function MisView() {
 
       {m && (
         <div className={cn('space-y-6 transition-opacity duration-300', placeholder && 'opacity-60')}>
+          {showSheet && sheet.table && (
+            <div className="space-y-3">
+              <MisBanner title={sheetTitle} plant={combined ? label : m.header.plantName} />
+              <DailySheet table={sheet.table} />
+            </div>
+          )}
           <Block id="key" title="Key parameters" icon={<Gauge />}>
             <SimpleParamTable rows={key} period={period} kind={kind} hasRange={hasRange} rangeLabel={rangeLabel} />
           </Block>

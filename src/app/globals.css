@@ -32,6 +32,9 @@
   --color-warning-500: #ed873d;
   --color-warning-50: #fef3ea;
 
+  /* MIS sheet: highlight on the navy banner */
+  --color-highlight: #ffe600;
+
   /* Accent / star */
   --color-star: #f5b82e;
 
