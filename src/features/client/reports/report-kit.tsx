@@ -16,7 +16,7 @@ import { Select } from '@/components/ui/select';
 import { DataTable, type Column } from '@/components/ui/table';
 import { clientApi, errorMessage } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
-import { addDays, clampDate, isValidISODate, todayIST, type DateRange } from '@/lib/dates';
+import { addDays, clampDate, endOfMonth, isValidISODate, todayIST, type DateRange } from '@/lib/dates';
 import { DASH, fmtDate, fmtDateTime, fmtNum } from '@/lib/format';
 import { qk } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
@@ -328,19 +328,35 @@ export function ParamPicker({
 // Shared period control (the same one the MIS report uses)
 // ---------------------------------------------------------------------------
 
-export type ReportPeriod = 'today' | 'mtd' | 'utd' | 'range';
+export type ReportPeriod = 'today' | 'mtd' | 'year' | 'utd' | 'range';
 const PERIOD_OPTIONS: Array<{ value: ReportPeriod; label: string }> = [
   { value: 'today', label: 'Daily' },
-  { value: 'mtd', label: 'Monthly (month to date)' },
+  { value: 'mtd', label: 'Monthly' },
+  { value: 'year', label: 'Yearly' },
   { value: 'utd', label: 'Up to date (UTD)' },
   { value: 'range', label: 'Custom (date range)' },
 ];
 export const PERIOD_NAME: Record<ReportPeriod, string> = {
   today: 'Daily',
   mtd: 'Monthly',
+  year: 'Yearly',
   utd: 'Up to date (UTD)',
   range: 'Custom',
 };
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 const isPeriod = (v: string | undefined): v is ReportPeriod => !!v && v in PERIOD_NAME;
 
 /**
@@ -369,6 +385,7 @@ export function useReportPeriod(defaultPeriod: ReportPeriod = 'mtd', customDays 
   const startOf: Record<ReportPeriod, () => string> = {
     today: () => to,
     mtd: () => `${to.slice(0, 7)}-01`,
+    year: () => `${to.slice(0, 4)}-01-01`,
     utd: () => min,
     range: () => (rawFrom && isValidISODate(rawFrom) ? rawFrom : addDays(to, -(customDays - 1))),
   };
@@ -381,25 +398,85 @@ export function useReportPeriod(defaultPeriod: ReportPeriod = 'mtd', customDays 
     else set({ period: v === defaultPeriod ? undefined : v, from: undefined });
   };
 
+  // Monthly: a month + year picked from lists; Yearly: a year (from the plant's first MIS year to now)
+  const selYear = to.slice(0, 4);
+  const selMonth = to.slice(5, 7);
+  const goMonth = (y: string, mm: string) => {
+    const k = `${y}-${mm}`;
+    const ok = k < min.slice(0, 7) ? min.slice(0, 7) : k > max.slice(0, 7) ? max.slice(0, 7) : k;
+    set({ date: clamp(endOfMonth(`${ok}-01`)) });
+  };
+  const firstYear = Number(min.slice(0, 4));
+  const yearOptions = Array.from({ length: Number(max.slice(0, 4)) - firstYear + 1 }, (_, i) => ({
+    value: String(firstYear + i),
+    label: String(firstYear + i),
+  }));
+  const monthOptions = MONTH_NAMES.map((n, i) => {
+    const k = `${selYear}-${String(i + 1).padStart(2, '0')}`;
+    return { value: String(i + 1).padStart(2, '0'), label: n, disabled: k < min.slice(0, 7) || k > max.slice(0, 7) };
+  });
+  const dates = from === to ? fmtDate(to) : `${fmtDate(from)} – ${fmtDate(to)}`;
+  const summary =
+    period === 'mtd'
+      ? `Monthly · ${MONTH_NAMES[Number(selMonth) - 1]} ${selYear} · ${dates}`
+      : period === 'year'
+        ? `Yearly · ${selYear} · ${dates}`
+        : `${PERIOD_NAME[period]} · ${dates}`;
+
   const field = (
     <>
       <FilterField label="Period" className="w-full sm:w-[210px]">
         <Select size="sm" aria-label="Period" value={period} onValueChange={setPeriod} options={PERIOD_OPTIONS} />
       </FilterField>
-      <FilterField label={period === 'range' ? 'Dates' : 'Date'}>
-        {period === 'range' ? (
-          <DateRangePicker
-            value={{ from, to }}
-            onChange={(r) => set({ from: r.from, date: r.to })}
-            min={min}
-            max={max}
+      {period === 'mtd' && (
+        <>
+          <FilterField label="Month" className="w-full sm:w-[160px]">
+            <Select
+              size="sm"
+              aria-label="Month"
+              value={selMonth}
+              onValueChange={(mm) => goMonth(selYear, mm)}
+              options={monthOptions}
+            />
+          </FilterField>
+          <FilterField label="Year" className="w-full sm:w-[110px]">
+            <Select
+              size="sm"
+              aria-label="Year"
+              value={selYear}
+              onValueChange={(y) => goMonth(y, selMonth)}
+              options={yearOptions}
+            />
+          </FilterField>
+        </>
+      )}
+      {period === 'year' && (
+        <FilterField label="Year" className="w-full sm:w-[120px]">
+          <Select
+            size="sm"
+            aria-label="Year"
+            value={selYear}
+            onValueChange={(y) => set({ date: clamp(`${y}-12-31`) })}
+            options={yearOptions}
           />
-        ) : (
-          <DateNav value={to} onChange={(d) => set({ date: d })} min={min} max={max} />
-        )}
-      </FilterField>
+        </FilterField>
+      )}
+      {(period === 'today' || period === 'utd' || period === 'range') && (
+        <FilterField label={period === 'range' ? 'Dates' : 'Date'}>
+          {period === 'range' ? (
+            <DateRangePicker
+              value={{ from, to }}
+              onChange={(r) => set({ from: r.from, date: r.to })}
+              min={min}
+              max={max}
+            />
+          ) : (
+            <DateNav value={to} onChange={(d) => set({ date: d })} min={min} max={max} />
+          )}
+        </FilterField>
+      )}
     </>
   );
 
-  return { period, from, to, min, max, field, query: { from, to } };
+  return { period, from, to, min, max, field, summary, query: { from, to } };
 }

@@ -103,12 +103,15 @@ function Shell({
   filters,
   query,
   ready = true,
+  summary,
   children,
 }: {
   slug: Slug;
   filters: ReactNode;
   query: Query;
   ready?: boolean;
+  /** What the filters add up to, in one short line under the filter bar. */
+  summary?: string;
   children: ReactNode;
 }) {
   const { plant } = usePlant();
@@ -150,6 +153,13 @@ function Shell({
           {filters}
         </div>
       </Card>
+      {summary && (
+        <p className="text-ink-500 -mt-3 mb-5 px-1 text-sm">
+          <span className="text-ink-400">Showing:</span>{' '}
+          <span className="text-ink-900 tabular font-semibold">{summary}</span>
+          <span className="text-ink-400"> · {plant.name}</span>
+        </p>
+      )}
       <div className="space-y-6">{children}</div>
     </>
   );
@@ -188,6 +198,7 @@ function Monthly() {
   return (
     <Shell
       slug="monthly"
+      summary={period.summary}
       query={query}
       ready={params.length > 0}
       filters={
@@ -254,6 +265,7 @@ function Custom() {
   return (
     <Shell
       slug="custom"
+      summary={period.summary}
       query={query}
       filters={
         <>
@@ -318,6 +330,7 @@ function Trend() {
   return (
     <Shell
       slug="trend"
+      summary={period.summary}
       query={query}
       filters={
         <>
@@ -390,6 +403,7 @@ function StockLedger() {
   return (
     <Shell
       slug="stock-ledger"
+      summary={period.summary}
       query={query}
       filters={
         <>
@@ -455,13 +469,7 @@ function CashBook() {
   const q = useReport('cash-book', query);
   const f = q.data?.footer?.[0];
   return (
-    <Shell
-      slug="cash-book"
-      query={query}
-      filters={
-        <>{period.field}</>
-      }
-    >
+    <Shell slug="cash-book" summary={period.summary} query={query} filters={<>{period.field}</>}>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
         <StatCard title="Received" value={num(f?.received)} format={fmtMoney0} loading={!q.data} iconTone="success" />
         <StatCard title="Spent" value={num(f?.expense)} format={fmtMoney0} loading={!q.data} iconTone="warning" />
@@ -502,6 +510,7 @@ function LabCompliance() {
   return (
     <Shell
       slug="lab-compliance"
+      summary={period.summary}
       query={query}
       filters={
         <>
@@ -575,6 +584,7 @@ function Submissions() {
   return (
     <Shell
       slug="submissions"
+      summary={period.summary}
       query={query}
       filters={
         <>
