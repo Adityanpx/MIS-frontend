@@ -1,12 +1,13 @@
 'use client';
 
-import { Check, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useState } from 'react';
 import { DateNav } from '@/components/date/date-nav';
 import { DateRangePicker } from '@/components/date/date-range-picker';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/misc';
 import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import {
@@ -26,15 +27,6 @@ export interface PlantOption {
   name: string;
   type: string;
 }
-
-/** One word or two per section, so all five fit on a row. */
-const SHORT: Record<SectionId, string> = {
-  treated: 'Treated volume',
-  power: 'Power consumed',
-  chemicals: 'Chemicals',
-  inlet: 'Inlet quality',
-  outlet: 'Outlet quality',
-};
 
 /**
  * Reporting period, plants and dashboard sections in one bar. Nothing changes until Apply is pressed; Apply writes
@@ -223,31 +215,34 @@ export function OverviewFilterBar({
           </div>
         </div>
 
-        <div className="border-line flex flex-wrap items-center gap-2 border-t px-4 py-3">
-          <span className="text-ink-500 mr-1 text-[13px] font-medium">Sections</span>
-          {SECTIONS.map((s) => {
-            const on = sections.includes(s.id);
-            return (
-              <motion.button
-                key={s.id}
-                type="button"
-                aria-pressed={on}
-                title={s.label}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => setSections((x) => (on ? x.filter((y) => y !== s.id) : [...x, s.id]))}
-                className={cn(
-                  'inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
-                  on
-                    ? 'border-brand-200 bg-brand-50 text-brand-700'
-                    : 'border-line bg-surface text-ink-500 hover:border-ink-300 hover:text-ink-900',
-                )}
-              >
-                {on && <Check className="size-3.5" />}
-                {SHORT[s.id]}
-              </motion.button>
-            );
-          })}
-          <div className="ml-auto">{applyButton}</div>
+        <div className="border-line flex items-center gap-3 border-t px-4 py-3">
+          <span className="text-ink-900 shrink-0 text-[13px] font-semibold">Sections</span>
+          {/* the checkboxes wrap among themselves on small screens; Apply stays beside them */}
+          <div className="flex min-w-0 flex-1 flex-wrap gap-2">
+            {SECTIONS.map((s) => {
+              const on = sections.includes(s.id);
+              return (
+                <motion.label
+                  key={s.id}
+                  whileTap={{ scale: 0.96 }}
+                  className={cn(
+                    'inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border px-3 text-[13px] whitespace-nowrap transition-[background-color,border-color,color,box-shadow]',
+                    on
+                      ? 'border-brand-500 bg-brand-50 text-brand-700 ring-brand-500/15 font-semibold ring-2'
+                      : 'border-line bg-surface text-ink-500 hover:border-ink-300 hover:text-ink-900',
+                  )}
+                >
+                  <Checkbox
+                    checked={on}
+                    aria-label={s.label}
+                    onCheckedChange={(v) => setSections((x) => (v ? [...x, s.id] : x.filter((y) => y !== s.id)))}
+                  />
+                  {s.label}
+                </motion.label>
+              );
+            })}
+          </div>
+          <div className="shrink-0">{applyButton}</div>
         </div>
       </Card>
     </motion.div>
