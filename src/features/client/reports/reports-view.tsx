@@ -22,11 +22,13 @@ import { TrendChart } from '@/components/charts/trend-chart';
 import { StatCard } from '@/components/data/stat-card';
 import { PageHeader } from '@/components/shell/page-header';
 import { Card, CardHeader } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/misc';
+import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { Select } from '@/components/ui/select';
+import { errorMessage } from '@/lib/api';
 import { fmtCompact, fmtDate, fmtDay, fmtMoney0, fmtNum } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { FilterField, PlantFilters, usePlantSelection, useQueryState } from '../company-filter';
+import { DailySheet, MisBanner } from '../mis/daily-sheet';
 import { REPORTS, reportHref } from '../nav';
 import { usePlant } from '../plant-context';
 import {
@@ -100,6 +102,7 @@ function useStandardState() {
 
 function Shell({
   slug,
+  period,
   filters,
   query,
   ready = true,
@@ -107,7 +110,9 @@ function Shell({
   children,
 }: {
   slug: Slug;
-  filters: ReactNode;
+  /** The Period + date controls; first in the bar, as on the MIS report. */
+  period: ReactNode;
+  filters?: ReactNode;
   query: Query;
   ready?: boolean;
   /** What the filters add up to, in one short line under the filter bar. */
@@ -149,6 +154,7 @@ function Shell({
       */}
       <Card padded={false} className="mb-6 p-4">
         <div className="flex flex-col gap-x-5 gap-y-4 sm:flex-row sm:flex-wrap sm:items-end">
+          {period}
           {pf.filters}
           {filters}
         </div>
@@ -195,15 +201,24 @@ function Monthly() {
   const q = useReport('monthly', query, params.length > 0);
   const first = params[0];
   const colours = [C.brand, C.purple, C.teal, C.warning];
+  const { plant } = usePlant();
+  // same banner titles as the MIS report
+  const sheetTitle = {
+    today: `Daily Report – ${fmtDate(period.to)}`,
+    mtd: `Monthly Report – ${period.to.slice(0, 7)}`,
+    year: `Yearly Report – ${period.to.slice(0, 4)}`,
+    utd: 'Up to date Report',
+    range: `Report – ${fmtDate(period.from)} – ${fmtDate(period.to)}`,
+  }[period.period];
   return (
     <Shell
       slug="monthly"
+      period={period.field}
       summary={period.summary}
       query={query}
       ready={params.length > 0}
       filters={
         <>
-          {period.field}
           <FilterField label="Parameters">
             <ParamPicker
               options={opts}
@@ -215,11 +230,25 @@ function Monthly() {
         </>
       }
     >
+      {params.length === 0 ? (
+        <PickFirst text={opts.length ? 'Pick at least one parameter' : 'Loading parameters…'} />
+      ) : q.error ? (
+        <Card>
+          <EmptyState icon={<ClipboardList />} title="Could not load the report" description={errorMessage(q.error)} />
+        </Card>
+      ) : q.data ? (
+        <div className={cn('space-y-3 transition-opacity', q.isFetching && 'opacity-60')}>
+          <MisBanner title={sheetTitle} plant={plant.name} />
+          <DailySheet table={q.data} />
+        </div>
+      ) : (
+        <Skeleton className="rounded-card h-96" />
+      )}
       {q.data && first && (
         <Card>
           <CardHeader
             title="Running total"
-            subtitle="Cumulative over the month (days without data keep the total flat)"
+            subtitle="Cumulative over the period (days without data keep the total flat)"
           />
           <TrendChart
             data={q.data.rows}
@@ -234,11 +263,6 @@ function Monthly() {
             }))}
           />
         </Card>
-      )}
-      {params.length > 0 ? (
-        <ReportTableCard table={q.data} loading={q.isFetching} error={q.error} />
-      ) : (
-        <PickFirst text={opts.length ? 'Pick at least one parameter' : 'Loading parameters…'} />
       )}
     </Shell>
   );
@@ -265,11 +289,11 @@ function Custom() {
   return (
     <Shell
       slug="custom"
+      period={period.field}
       summary={period.summary}
       query={query}
       filters={
         <>
-          {period.field}
           <FilterField label="Parameters">
             <ParamPicker
               options={opts}
@@ -330,6 +354,7 @@ function Trend() {
   return (
     <Shell
       slug="trend"
+      period={period.field}
       summary={period.summary}
       query={query}
       filters={
@@ -343,7 +368,6 @@ function Trend() {
               options={opts.map((o) => ({ value: o.value, label: o.label, hint: o.unit }))}
             />
           </FilterField>
-          {period.field}
           {stdFilter.field}
         </>
       }
@@ -403,6 +427,7 @@ function StockLedger() {
   return (
     <Shell
       slug="stock-ledger"
+      period={period.field}
       summary={period.summary}
       query={query}
       filters={
@@ -419,7 +444,6 @@ function StockLedger() {
               options={items.map((i) => ({ value: i.value, label: i.label }))}
             />
           </FilterField>
-          {period.field}
         </>
       }
     >
@@ -469,7 +493,7 @@ function CashBook() {
   const q = useReport('cash-book', query);
   const f = q.data?.footer?.[0];
   return (
-    <Shell slug="cash-book" summary={period.summary} query={query} filters={<>{period.field}</>}>
+    <Shell slug="cash-book" period={period.field} summary={period.summary} query={query}>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
         <StatCard title="Received" value={num(f?.received)} format={fmtMoney0} loading={!q.data} iconTone="success" />
         <StatCard title="Spent" value={num(f?.expense)} format={fmtMoney0} loading={!q.data} iconTone="warning" />
@@ -510,6 +534,7 @@ function LabCompliance() {
   return (
     <Shell
       slug="lab-compliance"
+      period={period.field}
       summary={period.summary}
       query={query}
       filters={
@@ -524,7 +549,6 @@ function LabCompliance() {
               options={Object.entries(SIDE_LABEL).map(([value, label]) => ({ value, label }))}
             />
           </FilterField>
-          {period.field}
           {std.field}
         </>
       }
@@ -584,11 +608,11 @@ function Submissions() {
   return (
     <Shell
       slug="submissions"
+      period={period.field}
       summary={period.summary}
       query={query}
       filters={
         <>
-          {period.field}
           <FilterField label="Status">
             <Select
               size="sm"
