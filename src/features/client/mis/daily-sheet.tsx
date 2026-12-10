@@ -1,86 +1,8 @@
 'use client';
 
-import { keepPreviousData, useQueries } from '@tanstack/react-query';
-import { useMemo } from 'react';
-import { clientApi } from '@/lib/api';
 import { fmtDate, fmtNum } from '@/lib/format';
-import { qk } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 import type { ReportTable } from '../engine-types';
-
-type Row = Record<string, string | number | null>;
-
-/** Inflow, EB power, BGE hours, BGE power: the four parameters of the day-by-day sheet. */
-export const DAILY_SHEET_CODES = ['INFLOW', 'EB_KWH', 'BGE_HRS', 'BGE_KWH'];
-
-/**
- * The day-by-day sheet (value + running total per parameter) for one plant, or several added together.
- * Rows are summed by date; running totals and the footer are worked out again from the summed days.
- */
-export function useDailySheet(plantIds: string[], from: string | null, to: string | null, enabled: boolean) {
-  const queries = useQueries({
-    queries: plantIds.map((id) => ({
-      queryKey: qk.client.misDaily(id, from ?? '', to ?? ''),
-      queryFn: () =>
-        clientApi.get<ReportTable>(`/plants/${id}/reports/daily`, {
-          query: { from: from ?? undefined, to: to ?? undefined, params: DAILY_SHEET_CODES.join(',') },
-        }),
-      enabled: enabled && !!from && !!to,
-      staleTime: 60_000,
-      placeholderData: keepPreviousData,
-    })),
-  });
-  const key = queries.map((q) => q.dataUpdatedAt).join('|');
-  const table = useMemo(() => {
-    const ok = queries.map((q) => q.data).filter((t): t is ReportTable => !!t && t.columns.length > 1);
-    if (ok.length === 0) return undefined;
-    if (ok.length === 1) return ok[0];
-    const first = ok[0]!;
-    const valueCols = first.columns.filter((c) => c.key !== 'date' && !c.key.endsWith('_cum'));
-    const days = new Map<string, Row>();
-    for (const t of ok)
-      for (const r of t.rows) {
-        const d = String(r.date);
-        const acc = days.get(d) ?? { date: d };
-        for (const c of valueCols) {
-          const v = r[c.key] ?? null;
-          acc[c.key] = v === null ? (acc[c.key] ?? null) : ((acc[c.key] as number | null) ?? 0) + (v as number);
-        }
-        days.set(d, acc);
-      }
-    const cum: Record<string, number> = {};
-    const stats: Record<string, number[]> = {};
-    const rows = [...days.values()]
-      .sort((a, b) => String(a.date).localeCompare(String(b.date)))
-      .map((r) => {
-        for (const c of valueCols) {
-          const v = r[c.key];
-          stats[c.key] ??= [];
-          if (typeof v === 'number') {
-            cum[c.key] = (cum[c.key] ?? 0) + v;
-            stats[c.key]!.push(v);
-          }
-          r[`${c.key}_cum`] = cum[c.key] ?? 0;
-        }
-        return r;
-      });
-    const agg = (name: string, fn: (x: number[]) => number | null): Row => ({
-      date: name,
-      ...Object.fromEntries(valueCols.map((c) => [c.key, fn(stats[c.key] ?? [])])),
-    });
-    const sum = (x: number[]) => x.reduce((a, v) => a + v, 0);
-    const footer = [
-      agg('Total', sum),
-      agg('Average', (x) => (x.length ? sum(x) / x.length : null)),
-      agg('Maximum', (x) => (x.length ? Math.max(...x) : null)),
-      agg('Minimum', (x) => (x.length ? Math.min(...x) : null)),
-      agg('Days with data', (x) => x.length),
-    ];
-    return { ...first, rows, footer } satisfies ReportTable;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  return { table, loading: queries.some((q) => q.isLoading) };
-}
 
 const head =
   'sticky top-0 z-[2] border-b border-brand-700 bg-brand-800 px-3 py-2.5 text-center text-xs font-semibold text-white';

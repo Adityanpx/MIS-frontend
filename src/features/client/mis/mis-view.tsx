@@ -35,7 +35,7 @@ import { ALL, FilterField, PlantFilters, typeShort, usePlantSelection, useQueryS
 import type { CashBlock as Cash, MisReport, OnePeriod, SafetyRow, SnapshotPeriod, StaffRow } from '../engine-types';
 import { usePlantPdf } from '../pdf';
 import { combineMis, type PlantMis } from './combine';
-import { DailySheet, MisBanner, useDailySheet } from './daily-sheet';
+import { DrillLink, type Drill } from './drill';
 import {
   GROUP_LABEL,
   LabTable,
@@ -133,7 +133,9 @@ function CashBlock({
   reportDate,
   rangeLabel,
   combined,
+  drill,
 }: {
+  drill: Drill;
   cash: Cash;
   pers: OnePeriod[];
   reportDate: string;
@@ -169,8 +171,12 @@ function CashBlock({
           {pers.map((p) => (
             <tr key={p}>
               <td className={misTd}>{periodName(p).replace(/^· /, '')}</td>
-              <td className={cn(misTd, 'text-right')}>{fmtMoney0(per(p).spent)}</td>
-              <td className={cn(misTd, 'text-right')}>{fmtMoney0(per(p).received)}</td>
+              <td className={cn(misTd, 'text-right')}>
+                <DrillLink href={drill('cash', 'spent')}>{fmtMoney0(per(p).spent)}</DrillLink>
+              </td>
+              <td className={cn(misTd, 'text-right')}>
+                <DrillLink href={drill('cash', 'received')}>{fmtMoney0(per(p).received)}</DrillLink>
+              </td>
             </tr>
           ))}
           <tr className="font-semibold">
@@ -185,7 +191,7 @@ function CashBlock({
               colSpan={2}
               className={cn(misTd, 'text-right', (low || (c.inHand ?? 0) < 0) && 'text-danger-600 font-bold')}
             >
-              {fmtMoney0(c.inHand)}
+              <DrillLink href={drill('cash', 'inhand')}>{fmtMoney0(c.inHand)}</DrillLink>
             </td>
           </tr>
         </tbody>
@@ -217,7 +223,7 @@ export function MisView() {
   const profile = auth.profile;
   const signedIn = auth.status === 'authenticated';
   const sel = usePlantSelection({ allowAll: true });
-  const { get, set } = useQueryState();
+  const { get, set, sp } = useQueryState();
   const today = todayIST();
 
   const rawDate = get('date');
@@ -360,17 +366,18 @@ export function MisView() {
         ? `Yearly · ${selYear}`
         : PERIOD_NAME[period];
 
-  // the day-by-day sheet: every period longer than one day (Monthly, Yearly, UTD, Custom)
-  const showSheet = !!m && coveredFrom < reportDate;
-  const sheet = useDailySheet(ids, showSheet ? coveredFrom : null, reportDate, showSheet);
-  const sheetTitle =
-    uiPeriod === 'mtd'
-      ? `Monthly Report – ${reportDate.slice(0, 7)}`
-      : uiPeriod === 'year'
-        ? `Yearly Report – ${selYear}`
-        : uiPeriod === 'utd'
-          ? 'Up to date Report'
-          : `Report – ${dateText(coveredFrom, reportDate)}`;
+  // a clicked figure opens its day-by-day values for the dates on screen; the filters travel along for "back"
+  const drill: Drill = (view, item, field) => {
+    const next = new URLSearchParams(sp.toString());
+    next.set('plant', sel.plant);
+    next.set('view', view);
+    next.set('item', item);
+    if (field) next.set('field', field);
+    else next.delete('field');
+    next.set('dfrom', coveredFrom);
+    next.set('dto', reportDate);
+    return `/mis/detail?${next.toString()}`;
+  };
 
   const goRange = (r: { from: string; to: string }) =>
     set({ date: r.to, from: r.from < r.to ? r.from : null, period: r.from < r.to ? 'range' : null });
@@ -538,18 +545,20 @@ export function MisView() {
 
       {m && (
         <div className={cn('space-y-6 transition-opacity duration-300', placeholder && 'opacity-60')}>
-          {showSheet && sheet.table && (
-            <div className="space-y-3">
-              <MisBanner title={sheetTitle} plant={combined ? label : m.header.plantName} />
-              <DailySheet table={sheet.table} />
-            </div>
-          )}
           <Block id="key" title="Key parameters" icon={<Gauge />}>
-            <SimpleParamTable rows={key} period={period} kind={kind} hasRange={hasRange} rangeLabel={rangeLabel} />
+            <SimpleParamTable
+              drill={drill}
+              rows={key}
+              period={period}
+              kind={kind}
+              hasRange={hasRange}
+              rangeLabel={rangeLabel}
+            />
           </Block>
           {chemicals.length > 0 && (
             <Block id="chemicals" title="Chemicals" icon={<Package />}>
               <SimpleParamTable
+                drill={drill}
                 rows={chemicals}
                 period={period}
                 kind={kind}
@@ -576,13 +585,27 @@ export function MisView() {
               {lab.inlet.length > 0 && (
                 <>
                   <p className="text-ink-400 mb-2 text-[11px] font-medium tracking-wider uppercase">Inlet</p>
-                  <LabTable rows={lab.inlet} period={period} kind={kind} hasRange={hasRange} rangeLabel={rangeLabel} />
+                  <LabTable
+                    drill={drill}
+                    rows={lab.inlet}
+                    period={period}
+                    kind={kind}
+                    hasRange={hasRange}
+                    rangeLabel={rangeLabel}
+                  />
                 </>
               )}
               {lab.outlet.length > 0 && (
                 <>
                   <p className="text-ink-400 mt-6 mb-2 text-[11px] font-medium tracking-wider uppercase">Outlet</p>
-                  <LabTable rows={lab.outlet} period={period} kind={kind} hasRange={hasRange} rangeLabel={rangeLabel} />
+                  <LabTable
+                    drill={drill}
+                    rows={lab.outlet}
+                    period={period}
+                    kind={kind}
+                    hasRange={hasRange}
+                    rangeLabel={rangeLabel}
+                  />
                 </>
               )}
             </Block>
@@ -604,19 +627,26 @@ export function MisView() {
               icon={<Banknote />}
               subtitle={combined ? <Note>All plants added together</Note> : undefined}
             >
-              <CashBlock cash={cash} pers={pers} reportDate={reportDate} rangeLabel={rangeLabel} combined={combined} />
+              <CashBlock
+                drill={drill}
+                cash={cash}
+                pers={pers}
+                reportDate={reportDate}
+                rangeLabel={rangeLabel}
+                combined={combined}
+              />
             </Block>
           )}
           {((staff && staff.rows.length > 0) || (safety && safety.rows.length > 0)) && (
             <div className={cn('grid gap-6', staff?.rows.length && safety?.rows.length ? 'xl:grid-cols-2' : '')}>
               {staff && staff.rows.length > 0 && (
                 <Block id="staff" title="Staff" icon={<Users />} subtitle={snapNote(staff)}>
-                  <StaffTable staff={staff} decimals={staff.averaged ? 1 : 0} />
+                  <StaffTable drill={drill} staff={staff} decimals={staff.averaged ? 1 : 0} />
                 </Block>
               )}
               {safety && safety.rows.length > 0 && (
                 <Block id="safety" title="Safety" icon={<HardHat />} subtitle={snapNote(safety)}>
-                  <SafetyTable safety={safety} decimals={safety.averaged ? 1 : 0} />
+                  <SafetyTable drill={drill} safety={safety} decimals={safety.averaged ? 1 : 0} />
                 </Block>
               )}
             </div>

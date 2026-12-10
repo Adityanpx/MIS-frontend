@@ -20,8 +20,8 @@ export const qk = {
       ['c', 'plant', plantId, 'dashboard', date ?? 'latest'] as const,
     mis: (plantId: string, date: string | null, from?: string | null) =>
       ['c', 'plant', plantId, 'mis', date ?? 'latest', from ?? ''] as const,
-    misDaily: (plantId: string, from: string, to: string) =>
-      ['c', 'plant', plantId, 'mis-daily', from, to] as const,
+    misDrill: (plantId: string, query: Record<string, string | undefined>) =>
+      ['c', 'plant', plantId, 'mis-drill', query] as const,
     trend: (plantId: string, param: string, from: string, to: string) =>
       ['c', 'plant', plantId, 'trend', param, from, to] as const,
     layout: (plantId: string) => ['c', 'plant', plantId, 'layout'] as const,
@@ -46,11 +46,9 @@ export const qk = {
     portfolio: (date: string, standard: string, period?: string) => ['c', 'portfolio', date, standard, period] as const,
     breakdowns: (plantId: string, filters: unknown) =>
       ['c', 'plant', plantId, 'maintenance', 'breakdowns', filters] as const,
-    breakdown: (plantId: string, id: string) =>
-      ['c', 'plant', plantId, 'maintenance', 'breakdowns', id] as const,
+    breakdown: (plantId: string, id: string) => ['c', 'plant', plantId, 'maintenance', 'breakdowns', id] as const,
     equipment: (plantId: string) => ['c', 'plant', plantId, 'maintenance', 'equipment'] as const,
-    equipmentById: (plantId: string, id: string) =>
-      ['c', 'plant', plantId, 'maintenance', 'equipment', id] as const,
+    equipmentById: (plantId: string, id: string) => ['c', 'plant', plantId, 'maintenance', 'equipment', id] as const,
   },
   admin: {
     all: ['a'] as const,

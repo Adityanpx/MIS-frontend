@@ -21,6 +21,7 @@ import type {
   StandardKind,
 } from '../engine-types';
 import { flagText, perKindOf } from '../engine-ui';
+import { DrillLink, type Drill } from './drill';
 
 /* ------------------------------------------------------------------ table primitives (MIS look) */
 const th =
@@ -120,7 +121,9 @@ export function LabTable({
   kind = 'actual',
   hasRange = false,
   rangeLabel,
+  drill,
 }: {
+  drill?: Drill;
   rows: LabRow[];
   period?: MisPeriod;
   kind?: MisKind;
@@ -202,7 +205,9 @@ export function LabTable({
                       bad ? 'text-danger-600' : 'text-ink-900',
                     )}
                   >
-                    {fmtNum(labValueOf(r, per), r.decimals)}
+                    <DrillLink href={labValueOf(r, per) === null ? undefined : drill?.('value', r.code)}>
+                      {fmtNum(labValueOf(r, per), r.decimals)}
+                    </DrillLink>
                   </td>,
                   ...ks.map((k, i) => (
                     <td key={`${per}-s-${kinds[i]}`} className={td}>
@@ -293,7 +298,9 @@ export function RegistersTable({ registers }: { registers: MisReport['registers'
 export function StaffTable({
   staff,
   decimals = 0,
+  drill,
 }: {
+  drill?: Drill;
   staff: { rows: MisReport['staff']['rows']; total: Record<string, number> };
   decimals?: number;
 }) {
@@ -323,7 +330,7 @@ export function StaffTable({
                   k === 'absent' && r.absentFlag === 'bad' ? 'text-danger-600 font-semibold' : 'text-ink-700',
                 )}
               >
-                {fmtNum(r[k], decimals)}
+                <DrillLink href={drill?.('staff', r.category, k)}>{fmtNum(r[k], decimals)}</DrillLink>
               </td>
             ))}
           </tr>
@@ -344,7 +351,9 @@ export function StaffTable({
 export function SafetyTable({
   safety,
   decimals = 0,
+  drill,
 }: {
+  drill?: Drill;
   safety: { rows: MisReport['safety']['rows']; total: Record<string, number> };
   decimals?: number;
 }) {
@@ -365,7 +374,9 @@ export function SafetyTable({
           <tr key={r.item}>
             <td className={cn(td, 'text-ink-900 font-medium')}>{r.item}</td>
             <td className={cn(td, 'text-ink-700 text-right')}>{fmtNum(r.required, decimals)}</td>
-            <td className={cn(td, 'text-ink-700 text-right')}>{fmtNum(r.actual, decimals)}</td>
+            <td className={cn(td, 'text-ink-700 text-right')}>
+              <DrillLink href={drill?.('safety', r.item)}>{fmtNum(r.actual, decimals)}</DrillLink>
+            </td>
             <td
               className={cn(
                 td,
@@ -373,7 +384,7 @@ export function SafetyTable({
                 r.deficitFlag === 'bad' ? 'text-danger-600 font-semibold' : 'text-ink-700',
               )}
             >
-              {fmtNum(r.deficit, decimals)}
+              <DrillLink href={drill?.('safety', r.item)}>{fmtNum(r.deficit, decimals)}</DrillLink>
             </td>
           </tr>
         ))}
@@ -613,7 +624,9 @@ export function SimpleParamTable({
   hasRange = false,
   rangeLabel,
   chemicals,
+  drill,
 }: {
+  drill?: Drill;
   rows: ParamRow[];
   period: MisPeriod;
   kind: MisKind;
@@ -642,7 +655,7 @@ export function SimpleParamTable({
       const at = a[per] ?? a.today;
       return [
         <td key={`${key}-a`} className={cn(td, 'border-line text-ink-900 border-l text-right font-semibold')}>
-          {fmtNum(at.act, dp)}
+          <DrillLink href={drill?.('value', r.code)}>{fmtNum(at.act, dp)}</DrillLink>
         </td>,
         ...(per === 'today'
           ? []
@@ -673,7 +686,7 @@ export function SimpleParamTable({
         {fmtNum(t.std, dp)}
       </td>,
       <td key={`${key}-a`} className={cn(td, 'text-ink-900 text-right font-semibold')}>
-        {fmtNum(t.act, dp)}
+        <DrillLink href={drill?.('value', r.code)}>{fmtNum(t.act, dp)}</DrillLink>
       </td>,
       <td key={`${key}-v`} className={cn(td, 'text-right font-medium', flagText[t.varFlag])}>
         {signed(t.var, dp)}
@@ -740,7 +753,9 @@ export function SimpleParamTable({
                     c.balanceFlag === 'bad' ? 'text-danger-600' : 'text-ink-900',
                   )}
                 >
-                  {fmtNum(c.balance, r.decimals)}
+                  <DrillLink href={c.balance === null ? undefined : drill?.('balance', r.code)}>
+                    {fmtNum(c.balance, r.decimals)}
+                  </DrillLink>
                 </td>
               )}
             </tr>
