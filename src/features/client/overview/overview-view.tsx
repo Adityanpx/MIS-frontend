@@ -15,7 +15,7 @@ import { useQueryState } from '../company-filter';
 import { useOverview } from '../engine-queries';
 import type { ActionItem, BillingCard, OverviewPlant } from '../engine-types';
 import { parseFilters, resolvePeriod, totalsOf, useAnalytics } from './analytics';
-import { OverviewFilterBars } from './filters';
+import { OverviewFilterBar } from './filters';
 import { PeriodTotals, PlantStatus, QualityOverview, SummaryTable } from './sections';
 
 function greeting(): string {
@@ -243,6 +243,14 @@ export function OverviewView() {
             : profile?.tenant.displayName
         }
         badge={a.isFetching && a.data ? <Spinner className="size-4" /> : undefined}
+        actions={
+          o && (
+            <div className="flex flex-col gap-2 lg:items-end">
+              <SummaryLine o={o} />
+              <SubmissionChips plants={o.plants} expectedDate={o.expectedDate} />
+            </div>
+          )
+        }
       />
 
       {q.isError && !o && (
@@ -252,14 +260,7 @@ export function OverviewView() {
       )}
 
       {o && (
-        <div className="mb-6 space-y-3">
-          <SummaryLine o={o} />
-          <SubmissionChips plants={o.plants} expectedDate={o.expectedDate} />
-        </div>
-      )}
-
-      {o && (
-        <OverviewFilterBars
+        <OverviewFilterBar
           key={sp.toString()}
           filters={f}
           plants={options}
