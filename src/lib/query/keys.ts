@@ -14,6 +14,8 @@ export const qk = {
     billingSummary: ['c', 'billing', 'summary'] as const,
     // File 2
     overview: ['c', 'overview'] as const,
+    overviewAnalytics: (from: string, to: string) => ['c', 'overview', 'analytics', from, to] as const,
+    overviewDaily: (key: string) => ['c', 'overview', 'daily', key] as const,
     dashboard: (plantId: string, date: string | null) =>
       ['c', 'plant', plantId, 'dashboard', date ?? 'latest'] as const,
     mis: (plantId: string, date: string | null, from?: string | null) =>

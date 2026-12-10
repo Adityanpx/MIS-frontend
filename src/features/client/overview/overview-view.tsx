@@ -1,30 +1,22 @@
 'use client';
 
-import {
-  AlertTriangle,
-  ArrowRight,
-  CreditCard,
-  Factory,
-  Search,
-} from 'lucide-react';
+import { AlertTriangle, CreditCard, Factory } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
-import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { EmptyState, Skeleton } from '@/components/ui/misc';
-import { Segmented } from '@/components/ui/tabs';
+import { EmptyState, Skeleton, Spinner } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
-import { fmtCompact, fmtDate, fmtDay } from '@/lib/format';
+import { fmtCompact, fmtDay } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { useQueryState } from '../company-filter';
 import { useOverview } from '../engine-queries';
 import type { ActionItem, BillingCard, OverviewPlant } from '../engine-types';
-import { PlantCard } from './plant-card';
-
-type Filter = 'all' | 'attention' | 'live' | 'setup';
+import { parseFilters, resolvePeriod, totalsOf, useAnalytics } from './analytics';
+import { OverviewFilterBars } from './filters';
+import { PeriodTotals, PlantStatus, QualityOverview, SummaryTable } from './sections';
 
 function greeting(): string {
   const h = Number(
@@ -32,11 +24,6 @@ function greeting(): string {
   );
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
-
-const needsAttention = (p: OverviewPlant) =>
-  p.alertCount.critical > 0 ||
-  ['missing', 'draft', 'returned'].includes(p.expected.status) ||
-  !['active'].includes(p.accountState);
 
 // --- Submission chip colours ---
 const CHIP_COLOURS: Record<OverviewPlant['expected']['status'], string> = {
@@ -60,18 +47,33 @@ const LC_STATE_LABEL: Record<string, string> = {
 };
 
 // --- One-liner summary ---
-function SummaryLine({ o }: { o: { expectedDate: string; totals: { expected: number; submitted: number; live: number } }; }) {
-  const { expected, submitted, live } = o.totals;
+function SummaryLine({
+  o,
+}: {
+  o: { expectedDate: string; totals: { expected: number; submitted: number } };
+}) {
+  const { expected, submitted } = o.totals;
   const missing = expected - submitted;
   if (expected === 0) return <p className="text-ink-600 text-sm">No logsheets are due yet.</p>;
   return (
     <p className="text-ink-700 text-[15px]">
-      <span className="text-ink-900 font-semibold">{submitted} of {expected}</span> logsheets in for{' '}
-      <span className="font-medium">{fmtDay(o.expectedDate)}</span>.
-      {missing > 0
-        ? <>{' '}<span className="text-danger-600 font-medium">{missing} plant{missing === 1 ? '' : 's'} need{missing === 1 ? 's' : ''} you.</span></>
-        : <>{' '}<span className="text-success-600 font-medium">All submitted.</span></>
-      }
+      <span className="text-ink-900 font-semibold">
+        {submitted} of {expected}
+      </span>{' '}
+      logsheets in for <span className="font-medium">{fmtDay(o.expectedDate)}</span>.
+      {missing > 0 ? (
+        <>
+          {' '}
+          <span className="text-danger-600 font-medium">
+            {missing} plant{missing === 1 ? '' : 's'} need{missing === 1 ? 's' : ''} you.
+          </span>
+        </>
+      ) : (
+        <>
+          {' '}
+          <span className="text-success-600 font-medium">All submitted.</span>
+        </>
+      )}
     </p>
   );
 }
@@ -102,13 +104,7 @@ function SubmissionChips({ plants, expectedDate }: { plants: OverviewPlant[]; ex
 // --- Action queue ---
 function ActionQueue({ actions }: { actions: ActionItem[] }) {
   if (actions.length === 0) {
-    return (
-      <EmptyState
-        compact
-        title="All clear"
-        description="Nothing actionable right now."
-      />
-    );
+    return <EmptyState compact title="All clear" description="Nothing actionable right now." />;
   }
   return (
     <ul className="divide-line divide-y">
@@ -126,9 +122,7 @@ function ActionQueue({ actions }: { actions: ActionItem[] }) {
           </div>
         </li>
       ))}
-      {actions.length > 8 && (
-        <li className="text-ink-500 pt-3 text-xs font-medium">+{actions.length - 8} more</li>
-      )}
+      {actions.length > 8 && <li className="text-ink-500 pt-3 text-xs font-medium">+{actions.length - 8} more</li>}
     </ul>
   );
 }
@@ -139,7 +133,9 @@ function BillingCardView({ billing }: { billing: BillingCard }) {
 
   const parts: string[] = [];
   if (billing.daysToNextChange !== null && billing.nextState) {
-    parts.push(`${LC_STATE_LABEL[billing.nextState] ?? billing.nextState} in ${billing.daysToNextChange} day${billing.daysToNextChange === 1 ? '' : 's'}`);
+    parts.push(
+      `${LC_STATE_LABEL[billing.nextState] ?? billing.nextState} in ${billing.daysToNextChange} day${billing.daysToNextChange === 1 ? '' : 's'}`,
+    );
   }
   if (billing.overdueAmount > 0) {
     parts.push(`${fmtCompact(billing.overdueAmount, { money: true })} overdue`);
@@ -155,23 +151,25 @@ function BillingCardView({ billing }: { billing: BillingCard }) {
           : 'neutral';
 
   return (
-    <Card className={cn(
-      'border-l-4',
-      tone === 'danger' && 'border-l-danger-500 bg-danger-50/50',
-      tone === 'warning' && 'border-l-warning-500 bg-warning-50/50',
-      tone === 'neutral' && 'border-l-brand-500',
-    )}>
+    <Card
+      className={cn(
+        'border-l-4',
+        tone === 'danger' && 'border-l-danger-500 bg-danger-50/50',
+        tone === 'warning' && 'border-l-warning-500 bg-warning-50/50',
+        tone === 'neutral' && 'border-l-brand-500',
+      )}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <CreditCard className={cn(
-            'mt-0.5 size-5 shrink-0',
-            tone === 'danger' ? 'text-danger-500' : tone === 'warning' ? 'text-warning-500' : 'text-brand-500',
-          )} />
+          <CreditCard
+            className={cn(
+              'mt-0.5 size-5 shrink-0',
+              tone === 'danger' ? 'text-danger-500' : tone === 'warning' ? 'text-warning-500' : 'text-brand-500',
+            )}
+          />
           <div>
             <p className="text-ink-900 text-sm font-semibold">Account & billing</p>
-            <p className="text-ink-600 mt-1 text-sm">
-              {parts.length > 0 ? parts.join(' · ') : 'All dues cleared.'}
-            </p>
+            <p className="text-ink-600 mt-1 text-sm">{parts.length > 0 ? parts.join(' · ') : 'All dues cleared.'}</p>
           </div>
         </div>
         {billing.overdueAmount > 0 && (
@@ -184,24 +182,58 @@ function BillingCardView({ billing }: { billing: BillingCard }) {
   );
 }
 
-/** Company home (PRD CA-01): one-liner, submission chips, action queue, billing card, short plant cards. */
+/**
+ * Company home: the portfolio overview. Reporting period + plant selection + dashboard sections decide the period
+ * totals, the water quality, the plant cards and the summary table; every card opens its plant-by-plant daily report.
+ * The day's logsheet status, billing and action queue stay below.
+ */
 export function OverviewView() {
   const { profile } = useClientAuth();
   const q = useOverview();
-  const [filter, setFilter] = useState<Filter>('all');
-  const [search, setSearch] = useState('');
+  const { get, set, sp } = useQueryState();
   const o = q.data;
+  const f = useMemo(() => parseFilters(get), [get]);
+  const period = useMemo(() => resolvePeriod(f.period), [f.period]);
+  const a = useAnalytics(period.from, period.to);
 
-  const plants = useMemo(() => {
-    const s = search.trim().toLowerCase();
-    return (o?.plants ?? []).filter((p) => {
-      if (s && !`${p.name} ${p.code} ${p.city ?? ''}`.toLowerCase().includes(s)) return false;
-      if (filter === 'attention') return needsAttention(p);
-      if (filter === 'live') return p.setupStatus === 'live';
-      if (filter === 'setup') return p.setupStatus === 'settings_pending';
-      return true;
-    });
-  }, [o, filter, search]);
+  const meta = useMemo(() => new Map((o?.plants ?? []).map((p) => [p.plantId, p])), [o]);
+  const options = useMemo(
+    () =>
+      (o?.plants ?? [])
+        .filter((p) => p.setupStatus === 'live')
+        .map((p) => ({ plantId: p.plantId, name: p.name, type: p.type })),
+    [o],
+  );
+  const minDate = useMemo(
+    () => (o?.plants ?? []).map((p) => p.misStart).sort()[0] ?? `${new Date().getFullYear() - 2}-01-01`,
+    [o],
+  );
+  const selected = useMemo(
+    () =>
+      (a.data?.plants ?? []).filter(
+        (p) => (f.type === 'all' || p.type === f.type) && (f.plant === 'all' || p.plantId === f.plant),
+      ),
+    [a.data, f.type, f.plant],
+  );
+  const totals = useMemo(() => totalsOf(selected), [selected]);
+  const scope =
+    f.plant !== 'all'
+      ? (selected[0]?.name ?? 'Plant')
+      : f.type === 'all'
+        ? `All plants (${selected.length})`
+        : `All ${f.type} plants (${selected.length})`;
+  const context = `${scope} · ${period.name.split(' · ')[0]}`;
+
+  /** Link of a card's report: the same filters plus what was clicked. */
+  const open = useCallback(
+    (kind: string, extra: Record<string, string> = {}) => {
+      const next = new URLSearchParams(sp.toString());
+      next.set('kind', kind);
+      for (const [k, v] of Object.entries(extra)) next.set(k, v);
+      return `/overview/detail?${next.toString()}`;
+    },
+    [sp],
+  );
 
   const first = profile?.user.name.split(' ')[0] ?? '';
 
@@ -211,32 +243,10 @@ export function OverviewView() {
         title={`${greeting()}${first ? `, ${first}` : ''}`}
         subtitle={
           o
-            ? `${profile?.tenant.displayName} · logsheets expected for ${fmtDate(o.expectedDate)}`
+            ? `${profile?.tenant.displayName} · Portfolio overview · ${period.name} · ${period.dates}`
             : profile?.tenant.displayName
         }
-        actions={
-          <>
-            <div className="w-56">
-              <Input
-                leading={<Search />}
-                placeholder="Find a plant…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="h-10"
-              />
-            </div>
-            <Segmented
-              value={filter}
-              onChange={setFilter}
-              items={[
-                { value: 'all', label: 'All', count: o?.plants.length },
-                { value: 'attention', label: 'Attention', count: o?.plants.filter(needsAttention).length },
-                { value: 'live', label: 'Live' },
-                { value: 'setup', label: 'Setup' },
-              ]}
-            />
-          </>
-        }
+        badge={a.isFetching && a.data ? <Spinner className="size-4" /> : undefined}
       />
 
       {q.isError && !o && (
@@ -245,61 +255,63 @@ export function OverviewView() {
         </Card>
       )}
 
-      {/* One-liner summary + submission chips */}
       {o && (
-        <div className="space-y-3">
+        <div className="mb-6 space-y-3">
           <SummaryLine o={o} />
           <SubmissionChips plants={o.plants} expectedDate={o.expectedDate} />
         </div>
       )}
 
-      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-        {/* Plant cards grid */}
-        <div>
-          {q.isLoading ? (
-            <div className="grid gap-6 md:grid-cols-2">
-              {Array.from({ length: 4 }, (_, i) => (
-                <Skeleton key={i} className="rounded-card h-[220px]" />
-              ))}
-            </div>
-          ) : plants.length === 0 ? (
-            <Card>
-              <EmptyState
-                icon={<Factory />}
-                title={o?.plants.length ? 'No plant matches' : 'No plants yet'}
-                description={
-                  o?.plants.length
-                    ? 'Change the filter or the search.'
-                    : 'Plants appear here once the platform team adds them to your account.'
-                }
-              />
-            </Card>
-          ) : (
-            <div className="grid gap-6 md:grid-cols-2">
-              {plants.map((p) => (
-                <PlantCard key={p.plantId} p={p} />
-              ))}
-            </div>
-          )}
-        </div>
+      {o && (
+        <OverviewFilterBars
+          key={sp.toString()}
+          filters={f}
+          plants={options}
+          minDate={minDate}
+          apply={(patch) => set(patch)}
+        />
+      )}
 
-        {/* Sidebar: billing card + action queue */}
-        <div className="space-y-6">
-          {o?.billing && <BillingCardView billing={o.billing} />}
-
-          <Card>
-            <CardHeader
-              title="Action queue"
-              subtitle="Things that need doing"
-              icon={<AlertTriangle />}
-            />
-            {q.isLoading ? (
-              <Skeleton className="rounded-inner h-24" />
-            ) : (
-              <ActionQueue actions={o?.actions ?? []} />
-            )}
-          </Card>
+      {(q.isLoading || (a.isLoading && !a.data)) && !q.isError ? (
+        <div className="mt-6 space-y-4">
+          <Skeleton className="rounded-card h-40" />
+          <Skeleton className="rounded-card h-64" />
         </div>
+      ) : a.isError && !a.data ? (
+        <Card className="mt-6">
+          <EmptyState
+            icon={<Factory />}
+            title="The period figures could not be loaded"
+            description={errorMessage(a.error)}
+            action={<Button onClick={() => void a.refetch()}>Try again</Button>}
+          />
+        </Card>
+      ) : selected.length === 0 ? (
+        <Card className="mt-6">
+          <EmptyState
+            icon={<Factory />}
+            title="No plant matches"
+            description={
+              o?.plants.length ? 'Change the plant selection or the reporting period.' : 'No live plants yet.'
+            }
+          />
+        </Card>
+      ) : (
+        <div className={cn('transition-opacity duration-300', a.isPlaceholderData && 'opacity-60')}>
+          <PeriodTotals f={f} totals={totals} context={context} open={open} />
+          <QualityOverview f={f} totals={totals} context={context} open={open} />
+          <PlantStatus f={f} plants={selected} meta={meta} periodName={period.name.split(' · ')[0]!} open={open} />
+          <SummaryTable f={f} plants={selected} totals={totals} meta={meta} />
+        </div>
+      )}
+
+      {/* billing + action queue */}
+      <div className="mt-2 grid items-start gap-6 xl:grid-cols-2">
+        {o?.billing && <BillingCardView billing={o.billing} />}
+        <Card>
+          <CardHeader title="Action queue" subtitle="Things that need doing" icon={<AlertTriangle />} />
+          {q.isLoading ? <Skeleton className="rounded-inner h-24" /> : <ActionQueue actions={o?.actions ?? []} />}
+        </Card>
       </div>
     </>
   );
