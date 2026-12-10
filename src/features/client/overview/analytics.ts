@@ -216,22 +216,25 @@ export function useAnalytics(from: string, to: string) {
   });
 }
 
-export function useDaily(opts: {
+interface DailyOpts {
   from: string;
   to: string;
   kinds: string[];
   chem?: string;
   plants?: string[];
   enabled?: boolean;
-}) {
+}
+/** Query of /overview/analytics/daily: the page and its PDF download send the same one. */
+export const dailyQueryOf = (opts: DailyOpts) => ({
+  from: opts.from,
+  to: opts.to,
+  kinds: opts.kinds.join(','),
+  chem: opts.chem,
+  plants: opts.plants?.length ? opts.plants.join(',') : undefined,
+});
+export function useDaily(opts: DailyOpts) {
   const signedIn = useClientAuth().status === 'authenticated';
-  const query = {
-    from: opts.from,
-    to: opts.to,
-    kinds: opts.kinds.join(','),
-    chem: opts.chem,
-    plants: opts.plants?.length ? opts.plants.join(',') : undefined,
-  };
+  const query = dailyQueryOf(opts);
   return useQuery({
     queryKey: qk.client.overviewDaily(JSON.stringify(query)),
     queryFn: () => clientApi.get<OverviewDaily>('/overview/analytics/daily', { query }),

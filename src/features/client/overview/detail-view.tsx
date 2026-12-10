@@ -1,18 +1,19 @@
 'use client';
 
-import { Download, Factory, Printer } from 'lucide-react';
-import { useMemo } from 'react';
+import { Download, Factory, FileDown, Printer } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/shell/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState, Skeleton } from '@/components/ui/misc';
-import { errorMessage } from '@/lib/api';
+import { clientApi, errorMessage } from '@/lib/api';
 import { fmtDate, fmtNum } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { typeShort, useQueryState } from '../company-filter';
 import { useOverview } from '../engine-queries';
-import { parseFilters, resolvePeriod, useDaily, type DetailTable, type SectionId } from './analytics';
+import { dailyQueryOf, parseFilters, resolvePeriod, useDaily, type DetailTable, type SectionId } from './analytics';
 
 const TITLE: Record<string, string> = {
   treated: 'Plant-wise daily treated volume',
@@ -101,14 +102,15 @@ export function OverviewDetailView() {
     return f.type === 'all' ? undefined : live.filter((p) => p.type === f.type).map((p) => p.plantId);
   }, [o, plantId, f.plant, f.type]);
 
-  const q = useDaily({
+  const request = {
     from: period.from,
     to: period.to,
     kinds,
     chem: kind === 'chemical' ? chem : undefined,
     plants: ids,
-    enabled: !!o && (ids === undefined || ids.length > 0),
-  });
+  };
+  const q = useDaily({ ...request, enabled: !!o && (ids === undefined || ids.length > 0) });
+  const [busy, setBusy] = useState(false);
   const plants = (q.data?.plants ?? []).filter((p) => p.tables.length > 0);
   const one = plantId ? plants[0] : undefined;
   const chemName = chem ? plants.flatMap((p) => p.tables).find((t) => t.key === `chemical:${chem}`)?.title : undefined;
@@ -135,6 +137,20 @@ export function OverviewDetailView() {
     URL.revokeObjectURL(a.href);
   };
 
+  const downloadPdf = async () => {
+    setBusy(true);
+    try {
+      await clientApi.download('/overview/analytics/daily', {
+        query: { ...dailyQueryOf(request), format: 'pdf', title },
+        fallbackName: `${kind}-${period.from}-${period.to}.pdf`,
+      });
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <>
       <PageHeader
@@ -147,9 +163,13 @@ export function OverviewDetailView() {
               <Download />
               Download CSV
             </Button>
-            <Button className="no-print" disabled={!plants.length} onClick={() => window.print()}>
+            <Button variant="secondary" className="no-print" disabled={!plants.length} onClick={() => window.print()}>
               <Printer />
-              Export PDF
+              Print
+            </Button>
+            <Button className="no-print" disabled={!plants.length} loading={busy} onClick={() => void downloadPdf()}>
+              <FileDown />
+              Download PDF
             </Button>
           </>
         }
