@@ -94,7 +94,7 @@ export function AuditView() {
   return (
     <ClientAdminOnly title="Audit log">
       <PageHeader title="Audit log" subtitle="Every change in your company, with who made it and when" />
-      <Card padded={false} className="mb-6 flex flex-wrap items-center gap-3 p-4">
+      <Card padded={false} className="filter-bar mb-6 flex flex-wrap items-center gap-3 p-4">
         <DateRangePicker
           value={range}
           onChange={(r) => {

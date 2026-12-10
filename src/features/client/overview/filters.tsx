@@ -1,15 +1,14 @@
 'use client';
 
-import { ChevronDown, LayoutList, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { DateNav } from '@/components/date/date-nav';
 import { DateRangePicker } from '@/components/date/date-range-picker';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/misc';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select } from '@/components/ui/select';
-import { Segmented } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
 import {
   lastDay,
   MONTH_NAMES,
@@ -100,7 +99,7 @@ export function OverviewFilterBar({
   const monthSelect = (onChange: (month: string) => void) => (
     <Select
       size="sm"
-      className="w-[130px]"
+      className="w-[160px]"
       aria-label="Month"
       value={p.month}
       onValueChange={onChange}
@@ -110,7 +109,7 @@ export function OverviewFilterBar({
   const yearSelect = (
     <Select
       size="sm"
-      className="w-[92px]"
+      className="w-[115px]"
       aria-label="Year"
       value={p.year}
       onValueChange={(year) => upd({ year })}
@@ -119,112 +118,112 @@ export function OverviewFilterBar({
   );
 
   return (
-    <Card padded={false} className="no-print flex flex-wrap items-center gap-2 p-3">
-      <Segmented
-        size="sm"
-        value={p.kind}
-        onChange={(kind) => upd({ kind })}
-        items={PERIOD_KINDS.map((k) => ({ value: k.value, label: k.label }))}
-      />
-      {p.kind === 'daily' && <DateNav value={p.date} onChange={(date) => upd({ date })} min={minDate} max={last} />}
-      {p.kind === 'weekly' && (
-        <>
-          {monthSelect((month) => upd({ month, week: '1' }))}
-          {yearSelect}
-          <Select
-            size="sm"
-            className="w-[110px]"
-            aria-label="Week of month"
-            value={String(Math.min(Number(p.week), weeks.length))}
-            onValueChange={(week) => upd({ week })}
-            options={weeks}
-          />
-        </>
-      )}
-      {p.kind === 'monthly' && (
-        <>
-          {monthSelect((month) => upd({ month }))}
-          {yearSelect}
-        </>
-      )}
-      {p.kind === 'yearly' && yearSelect}
-      {p.kind === 'custom' && (
-        <DateRangePicker
-          value={{ from: p.from, to: p.to }}
-          onChange={(r) => upd({ from: r.from, to: r.to })}
-          min={minDate}
-          max={last}
+    <Card padded={false} className="filter-bar no-print p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <Select
+          size="sm"
+          className="w-[180px]"
+          aria-label="Reporting period"
+          value={p.kind}
+          onValueChange={(kind) => upd({ kind: kind as PeriodSel['kind'] })}
+          options={PERIOD_KINDS.map((k) => ({ value: k.value, label: k.label }))}
         />
-      )}
+        {p.kind === 'daily' && <DateNav value={p.date} onChange={(date) => upd({ date })} min={minDate} max={last} />}
+        {p.kind === 'weekly' && (
+          <>
+            {monthSelect((month) => upd({ month, week: '1' }))}
+            {yearSelect}
+            <Select
+              size="sm"
+              className="w-[135px]"
+              aria-label="Week of month"
+              value={String(Math.min(Number(p.week), weeks.length))}
+              onValueChange={(week) => upd({ week })}
+              options={weeks}
+            />
+          </>
+        )}
+        {p.kind === 'monthly' && (
+          <>
+            {monthSelect((month) => upd({ month }))}
+            {yearSelect}
+          </>
+        )}
+        {p.kind === 'yearly' && yearSelect}
+        {p.kind === 'custom' && (
+          <DateRangePicker
+            value={{ from: p.from, to: p.to }}
+            onChange={(r) => upd({ from: r.from, to: r.to })}
+            min={minDate}
+            max={last}
+          />
+        )}
 
-      <Divider />
+        <Divider />
 
-      <Select
-        size="sm"
-        className="w-[130px]"
-        aria-label="Plant type"
-        value={type}
-        onValueChange={(v) => {
-          setType(v);
-          setPlant('all');
-        }}
-        options={[{ value: 'all', label: 'All types' }, ...types.map((t) => ({ value: t, label: t }))]}
-      />
-      <Select
-        size="sm"
-        className="w-[170px]"
-        aria-label="Plant"
-        value={plant}
-        onValueChange={setPlant}
-        options={[
-          { value: 'all', label: 'All plants' },
-          ...plantChoices.map((x) => ({ value: x.plantId, label: x.name })),
-        ]}
-      />
+        <Select
+          size="sm"
+          className="w-[180px]"
+          aria-label="Plant type"
+          value={type}
+          onValueChange={(v) => {
+            setType(v);
+            setPlant('all');
+          }}
+          options={[{ value: 'all', label: 'All types' }, ...types.map((t) => ({ value: t, label: t }))]}
+        />
+        <Select
+          size="sm"
+          className="w-[230px]"
+          aria-label="Plant"
+          value={plant}
+          onValueChange={setPlant}
+          options={[
+            { value: 'all', label: 'All plants' },
+            ...plantChoices.map((x) => ({ value: x.plantId, label: x.name })),
+          ]}
+        />
+      </div>
 
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button size="sm" variant="secondary" aria-label="Dashboard sections">
-            <LayoutList />
-            Sections {sections.length}/{SECTIONS.length}
-            <ChevronDown />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-[270px] p-2">
-          {SECTIONS.map((s) => (
+      <div className="border-line mt-3 flex flex-wrap items-center gap-2 border-t pt-3">
+        <span className="text-ink-900 mr-1 text-sm font-semibold">Dashboard sections</span>
+        {SECTIONS.map((s) => {
+          const on = sections.includes(s.id);
+          return (
             <label
               key={s.id}
-              className="hover:bg-muted-bg text-ink-900 flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px]"
+              className={cn(
+                'flex h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-[13px] transition-colors',
+                on ? 'border-brand-200 bg-brand-50 text-brand-700' : 'border-line bg-surface text-ink-700',
+              )}
             >
               <Checkbox
-                checked={sections.includes(s.id)}
+                checked={on}
                 aria-label={s.label}
                 onCheckedChange={(v) => setSections((x) => (v ? [...x, s.id] : x.filter((y) => y !== s.id)))}
               />
               {s.label}
             </label>
-          ))}
-          <div className="border-line mt-1 flex justify-between border-t px-2.5 pt-2 text-xs font-medium">
-            <button type="button" className="text-brand-600" onClick={() => setSections(SECTIONS.map((s) => s.id))}>
-              Select all
-            </button>
-            <button type="button" className="text-ink-500 hover:text-ink-900" onClick={() => setSections([])}>
-              Clear
-            </button>
-          </div>
-        </PopoverContent>
-      </Popover>
-
-      <div className="ml-auto flex items-center gap-2">
-        {narrowed && (
-          <Button size="sm" variant="secondary" onClick={reset}>
-            <RotateCcw />
-            Reset
+          );
+        })}
+        <button
+          type="button"
+          className="text-brand-600 px-2 text-xs font-medium"
+          onClick={() => setSections(sections.length === SECTIONS.length ? [] : SECTIONS.map((s) => s.id))}
+        >
+          {sections.length === SECTIONS.length ? 'Clear all' : 'Select all'}
+        </button>
+        <div className="ml-auto flex items-center gap-2">
+          {narrowed && (
+            <Button variant="secondary" onClick={reset}>
+              <RotateCcw />
+              Reset
+            </Button>
+          )}
+          <Button className="min-w-[110px]" onClick={submit} disabled={!changed}>
+            Apply
           </Button>
-        )}
-        <Button size="sm" onClick={submit} disabled={!changed}>
-          Apply
-        </Button>
+        </div>
       </div>
     </Card>
   );

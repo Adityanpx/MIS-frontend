@@ -159,7 +159,7 @@ export function ParametersSection() {
           </div>
         ))}
       </div>
-      <Card padded={false} className="flex flex-wrap items-center gap-3 p-4">
+      <Card padded={false} className="filter-bar flex flex-wrap items-center gap-3 p-4">
         <div className="min-w-[220px] flex-1">
           <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search code or name…" />
         </div>

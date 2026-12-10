@@ -87,7 +87,7 @@ function useStandardState() {
     <FilterField label="Standard">
       <Select
         size="sm"
-        className="w-[180px]"
+        className="w-[210px]"
         aria-label="Standard"
         value={standard}
         onValueChange={(v) => set({ standard: v === 'primary' ? undefined : v })}
@@ -150,7 +150,7 @@ function Shell({
         One filter bar, no "Showing" chip row under it: the controls already read back what is selected,
         so repeating them as chips only doubled the height of every report page.
       */}
-      <Card padded={false} className="mb-6 p-4">
+      <Card padded={false} className="filter-bar mb-6 p-4">
         <div className="flex flex-col gap-x-5 gap-y-4 sm:flex-row sm:flex-wrap sm:items-end">
           {period}
           {pf.filters}
@@ -291,7 +291,7 @@ function Trend() {
           <FilterField label="Parameter">
             <Select
               size="sm"
-              className="w-[220px]"
+              className="w-[250px]"
               value={param}
               onValueChange={(v) => set({ param: v })}
               options={opts.map((o) => ({ value: o.value, label: o.label, hint: o.unit }))}
@@ -364,7 +364,7 @@ function StockLedger() {
           <FilterField label="Stock item">
             <Select
               size="sm"
-              className="w-[200px]"
+              className="w-[230px]"
               aria-label="Stock item"
               value={item}
               placeholder="No stock items"
@@ -471,7 +471,7 @@ function LabCompliance() {
           <FilterField label="Samples">
             <Select
               size="sm"
-              className="w-[180px]"
+              className="w-[210px]"
               aria-label="Samples"
               value={side}
               onValueChange={(v) => set({ side: v === 'outlet' ? undefined : v })}
@@ -545,7 +545,7 @@ function Submissions() {
           <FilterField label="Status">
             <Select
               size="sm"
-              className="w-[180px]"
+              className="w-[210px]"
               aria-label="Status"
               value={status}
               onValueChange={(v) => set({ status: v === 'all' ? undefined : v })}
@@ -598,7 +598,7 @@ function ReportsIndex() {
   return (
     <>
       <PageHeader title="Reports" subtitle={`${plant.name} · every report exports to Excel and PDF`} />
-      <Card padded={false} className="mb-6 p-4">
+      <Card padded={false} className="filter-bar mb-6 p-4">
         <div className="flex flex-col gap-x-5 gap-y-4 sm:flex-row sm:flex-wrap sm:items-end">{pf.filters}</div>
       </Card>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">

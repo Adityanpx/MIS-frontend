@@ -132,7 +132,7 @@ export function PlantFilters({
     <>
       {/* With a single plant type the dropdown is a choice between "All" and that one type: no-op, so hide it. */}
       {types.length > 1 && (
-        <FilterField label="Plant type" className="w-full sm:w-[220px]">
+        <FilterField label="Plant type" className="w-full sm:w-[250px]">
           <Select
             size="sm"
             aria-label="Plant type"
@@ -149,7 +149,7 @@ export function PlantFilters({
           />
         </FilterField>
       )}
-      <FilterField label="Plant" className="w-full sm:w-[240px]">
+      <FilterField label="Plant" className="w-full sm:w-[270px]">
         <Select
           size="sm"
           aria-label="Plant"

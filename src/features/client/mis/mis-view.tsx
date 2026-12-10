@@ -443,14 +443,14 @@ export function MisView() {
       />
 
       {/* filters: Period → Date(s) → Plant type → Plant → Standard */}
-      <Card padded={false} className="no-print mb-3 p-4">
+      <Card padded={false} className="filter-bar no-print mb-3 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-          <FilterField label="Period" className="w-full sm:w-[200px]">
+          <FilterField label="Period" className="w-full sm:w-[230px]">
             <Select size="sm" aria-label="Period" value={uiPeriod} onValueChange={setPeriod} options={PERIOD_OPTIONS} />
           </FilterField>
           {uiPeriod === 'mtd' && (
             <>
-              <FilterField label="Month" className="w-full sm:w-[160px]">
+              <FilterField label="Month" className="w-full sm:w-[180px]">
                 <Select
                   size="sm"
                   aria-label="Month"
@@ -459,7 +459,7 @@ export function MisView() {
                   options={monthOptions}
                 />
               </FilterField>
-              <FilterField label="Year" className="w-full sm:w-[110px]">
+              <FilterField label="Year" className="w-full sm:w-[130px]">
                 <Select
                   size="sm"
                   aria-label="Year"
@@ -471,7 +471,7 @@ export function MisView() {
             </>
           )}
           {uiPeriod === 'year' && (
-            <FilterField label="Year" className="w-full sm:w-[120px]">
+            <FilterField label="Year" className="w-full sm:w-[140px]">
               <Select size="sm" aria-label="Year" value={selYear} onValueChange={goYear} options={yearOptions} />
             </FilterField>
           )}
@@ -491,7 +491,7 @@ export function MisView() {
             </FilterField>
           )}
           <PlantFilters selection={sel} allowAll />
-          <FilterField label="Standard" className="w-full sm:w-[190px]">
+          <FilterField label="Standard" className="w-full sm:w-[220px]">
             <Select
               size="sm"
               aria-label="Standard"

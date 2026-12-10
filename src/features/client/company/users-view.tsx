@@ -323,7 +323,7 @@ export function UsersView() {
           </Button>
         }
       />
-      <Card padded={false} className="mb-6 flex flex-wrap items-center gap-3 p-4">
+      <Card padded={false} className="filter-bar mb-6 flex flex-wrap items-center gap-3 p-4">
         <div className="min-w-[220px] flex-1">
           <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or e-mail…" />
         </div>

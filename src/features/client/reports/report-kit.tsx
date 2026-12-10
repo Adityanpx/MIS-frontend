@@ -266,7 +266,7 @@ export function ParamPicker({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="border-line bg-canvas text-ink-900 hover:border-ink-300 focus:border-brand-500 focus:ring-brand-500/12 flex h-9 w-[260px] items-center justify-between gap-2 rounded-full border px-3.5 text-left text-[13px] transition-[border-color,box-shadow] focus:ring-4 focus:outline-none"
+          className="border-line bg-canvas text-ink-900 hover:border-ink-300 focus:border-brand-500 focus:ring-brand-500/12 flex h-9 w-[290px] items-center justify-between gap-2 rounded-full border px-3.5 text-left text-[13px] transition-[border-color,box-shadow] focus:ring-4 focus:outline-none"
         >
           <span className={cn('truncate', value.length === 0 && 'text-ink-400')}>
             {value.length === 0 ? (emptyMeans ?? placeholder) : value.map(labelOf).join(', ')}
@@ -425,12 +425,12 @@ export function useReportPeriod(defaultPeriod: ReportPeriod = 'mtd', customDays 
 
   const field = (
     <>
-      <FilterField label="Period" className="w-full sm:w-[210px]">
+      <FilterField label="Period" className="w-full sm:w-[230px]">
         <Select size="sm" aria-label="Period" value={period} onValueChange={setPeriod} options={PERIOD_OPTIONS} />
       </FilterField>
       {period === 'mtd' && (
         <>
-          <FilterField label="Month" className="w-full sm:w-[160px]">
+          <FilterField label="Month" className="w-full sm:w-[180px]">
             <Select
               size="sm"
               aria-label="Month"
@@ -439,7 +439,7 @@ export function useReportPeriod(defaultPeriod: ReportPeriod = 'mtd', customDays 
               options={monthOptions}
             />
           </FilterField>
-          <FilterField label="Year" className="w-full sm:w-[110px]">
+          <FilterField label="Year" className="w-full sm:w-[130px]">
             <Select
               size="sm"
               aria-label="Year"
@@ -451,7 +451,7 @@ export function useReportPeriod(defaultPeriod: ReportPeriod = 'mtd', customDays 
         </>
       )}
       {period === 'year' && (
-        <FilterField label="Year" className="w-full sm:w-[120px]">
+        <FilterField label="Year" className="w-full sm:w-[140px]">
           <Select
             size="sm"
             aria-label="Year"

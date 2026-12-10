@@ -106,7 +106,7 @@ export function Fact({ label, children, className }: { label: string; children: 
 /** Shared filter bar look. */
 export function FilterBar({ children }: { children: ReactNode }) {
   return (
-    <div className="border-line bg-surface shadow-card rounded-card mb-6 flex flex-wrap items-center gap-3 border p-4">
+    <div className="filter-bar border-line bg-surface shadow-card rounded-card mb-6 flex flex-wrap items-center gap-3 border p-4">
       {children}
     </div>
   );
