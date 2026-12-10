@@ -332,15 +332,7 @@ body {
   }
 }
 
-/*
- * Filter bars (overview, MIS report, reports, admin lists): taller, squarer controls than the rest of the app.
- * Unlayered on purpose, so it wins over the controls' own utility classes. Menus open outside the bar and keep their look.
- */
-.filter-bar :is(button:not([role='checkbox'], [role='tab']), input:not([type='checkbox'])) {
-  min-height: 2.75rem;
-  border-radius: 0.25rem;
-  font-size: 0.875rem;
-}
-.filter-bar button:is([aria-label^='Previous'], [aria-label^='Next']) {
-  min-width: 2.75rem;
+/* Filter bars: dropdown and date boxes a little taller than elsewhere; shape and buttons are the app's own. */
+.filter-bar button:is([role='combobox'], [aria-haspopup='dialog']) {
+  min-height: 2.5rem;
 }
