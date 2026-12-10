@@ -8,7 +8,6 @@ import {
   ClipboardList,
   FlaskConical,
   Package,
-  Sigma,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -46,7 +45,6 @@ import {
 type Slug = (typeof REPORTS)[number]['slug'];
 const META: Record<Slug, { icon: LucideIcon; text: string }> = {
   monthly: { icon: BarChart3, text: 'Daily values and running totals of up to 4 parameters for one month.' },
-  custom: { icon: Sigma, text: 'Totals, averages, stock movement and revenue for any period.' },
   trend: { icon: ChartLine, text: 'One parameter day by day against its standard, with events.' },
   'stock-ledger': { icon: Package, text: 'Opening, received, consumed, adjustments and closing; days of stock left.' },
   'cash-book': { icon: Wallet, text: 'Site cash in, out and in hand, with descriptions.' },
@@ -264,75 +262,6 @@ function Monthly() {
           />
         </Card>
       )}
-    </Shell>
-  );
-}
-
-// ---------------------------------------------------------------- RPT-04…06 custom
-function Custom() {
-  const { get, set } = useUrlState();
-  const period = useReportPeriod('range');
-  const stdFilter = useStandardState();
-  const { can } = usePlant();
-  const opts = useParamOptions('any');
-  const picked = (get('params') ?? '').split(',').filter(Boolean);
-  // no pick = the API's default set of key parameters
-  const query = {
-    ...period.query,
-    params: picked.length ? picked.join(',') : undefined,
-    standard: stdFilter.param,
-  };
-  const q = useReport('custom', query);
-  const showRevenue = can('revenue.view');
-  const meta = (q.data?.meta ?? {}) as { calendarDays?: number; dataDays?: number };
-  const rev = (label: string) => num(q.data?.rows.find((r) => String(r.item).startsWith(label))?.value);
-  return (
-    <Shell
-      slug="custom"
-      period={period.field}
-      summary={period.summary}
-      query={query}
-      filters={
-        <>
-          <FilterField label="Parameters">
-            <ParamPicker
-              options={opts}
-              value={picked}
-              onChange={(next) => set({ params: next.join(',') || undefined })}
-              emptyMeans="Default key parameters"
-            />
-          </FilterField>
-          {stdFilter.field}
-        </>
-      }
-    >
-      <div className={cn('grid gap-6 sm:grid-cols-2', showRevenue && 'xl:grid-cols-4')}>
-        <StatCard
-          title="Days in period"
-          value={meta.calendarDays ?? null}
-          loading={!q.data}
-          caption={`${fmtDate(period.from)} → ${fmtDate(period.to)}`}
-        />
-        <StatCard title="Days with data" value={meta.dataDays ?? null} loading={!q.data} iconTone="success" />
-        {showRevenue && (
-          <>
-            <StatCard
-              title="Revenue (standard)"
-              value={(rev('Revenue STD') ?? 0) * 1e6}
-              format={(v) => fmtMoney0(v)}
-              loading={!q.data}
-            />
-            <StatCard
-              title="Revenue (actual)"
-              value={(rev('Revenue ACT') ?? 0) * 1e6}
-              format={(v) => fmtMoney0(v)}
-              loading={!q.data}
-              iconTone="purple"
-            />
-          </>
-        )}
-      </div>
-      <ReportTableCard table={q.data} loading={q.isFetching} error={q.error} />
     </Shell>
   );
 }
@@ -654,7 +583,6 @@ function Submissions() {
 
 const VIEWS: Record<Slug, () => ReactNode> = {
   monthly: () => <Monthly />,
-  custom: () => <Custom />,
   trend: () => <Trend />,
   'stock-ledger': () => <StockLedger />,
   'cash-book': () => <CashBook />,
