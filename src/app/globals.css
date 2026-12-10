@@ -338,7 +338,7 @@ body {
  */
 .filter-bar :is(button:not([role='checkbox'], [role='tab']), input:not([type='checkbox'])) {
   min-height: 2.75rem;
-  border-radius: 0.5rem;
+  border-radius: 0.25rem;
   font-size: 0.875rem;
 }
 .filter-bar button:is([aria-label^='Previous'], [aria-label^='Next']) {

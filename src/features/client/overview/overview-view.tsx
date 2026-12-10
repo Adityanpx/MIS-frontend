@@ -259,15 +259,7 @@ export function OverviewView() {
         </Card>
       )}
 
-      {o && (
-        <OverviewFilterBar
-          key={sp.toString()}
-          filters={f}
-          plants={options}
-          minDate={minDate}
-          apply={(patch) => set(patch)}
-        />
-      )}
+      {o && <OverviewFilterBar filters={f} plants={options} minDate={minDate} apply={(patch) => set(patch)} />}
 
       {(q.isLoading || (a.isLoading && !a.data)) && !q.isError ? (
         <div className="mt-6 space-y-4">
