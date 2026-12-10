@@ -121,8 +121,7 @@ export function usePortfolio(
 ) {
   return useQuery({
     queryKey: qk.client.portfolio(date, standard, period),
-    queryFn: () =>
-      clientApi.get<PortfolioResponse>('/company/portfolio', { query: { date, standard, period } }),
+    queryFn: () => clientApi.get<PortfolioResponse>('/company/portfolio', { query: { date, standard, period } }),
     enabled: useSignedIn() && !!date,
     staleTime: 30_000,
     placeholderData: keepPreviousData,

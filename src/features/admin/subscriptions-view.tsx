@@ -309,11 +309,20 @@ function SubDialog({ sub, kind, onClose }: { sub: AdminSubscription; kind: Dlg; 
             <Field label="Start" hint={`Default: ${fmtDate(sub.endDate)} + 1 day`} error={errors.startDate}>
               <DateField value={f.startDate} onChange={(d) => set('startDate', d)} clearable />
             </Field>
-            <Field label="Amount per year (₹, ex GST)" required hint="Year 1 of the renewal" error={errors.pricePerYear}>
+            <Field
+              label="Amount per year (₹, ex GST)"
+              required
+              hint="Year 1 of the renewal"
+              error={errors.pricePerYear}
+            >
               <Input inputMode="decimal" value={f.renewPrice} onChange={(e) => set('renewPrice', e.target.value)} />
             </Field>
             <Field label="Yearly hike (%)" error={errors.escalationPct}>
-              <Input inputMode="decimal" value={f.escalationPct} onChange={(e) => set('escalationPct', e.target.value)} />
+              <Input
+                inputMode="decimal"
+                value={f.escalationPct}
+                onChange={(e) => set('escalationPct', e.target.value)}
+              />
             </Field>
             <YearlyAmounts years={f.termYears} price={f.renewPrice} hike={f.escalationPct} />
           </>

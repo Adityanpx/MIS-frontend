@@ -345,7 +345,9 @@ export function ClientForm({ client, onDone }: { client?: AdminClient; onDone: (
       </section>
       {create && (
         <section className="grid gap-4 sm:grid-cols-2">
-          <p className="text-ink-900 text-sm font-semibold sm:col-span-2">First Client Admin (signs in with this e-mail and password)</p>
+          <p className="text-ink-900 text-sm font-semibold sm:col-span-2">
+            First Client Admin (signs in with this e-mail and password)
+          </p>
           {txt('adminName', 'Name', { required: true, err: 'firstAdmin.name' })}
           {txt('adminEmail', 'E-mail', { required: true, type: 'email', err: 'firstAdmin.email' })}
           {txt('adminMobile', 'Mobile', { err: 'firstAdmin.mobile' })}

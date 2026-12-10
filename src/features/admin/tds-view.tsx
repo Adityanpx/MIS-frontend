@@ -28,6 +28,7 @@ import {
   useRun,
 } from './kit';
 import type { AdminTds } from './types';
+import { useStickyState } from '@/lib/ui-memory';
 
 interface CreditNoteRow {
   id: string;
@@ -44,7 +45,7 @@ interface CreditNoteRow {
 
 /** /admin/tds — TDS receivable (Form 16A) and credit notes (TDS-01…04, CN-03). */
 export function TdsView() {
-  const [tab, setTab] = useState<'tds' | 'cn'>('tds');
+  const [tab, setTab] = useStickyState<'tds' | 'cn'>('tab', 'tds');
   return (
     <>
       <PageHeader
@@ -66,7 +67,7 @@ export function TdsView() {
 }
 
 function TdsList() {
-  const [clientId, setClientId] = useState<string | undefined>();
+  const [clientId, setClientId] = useStickyState<string | undefined>('clientId', undefined);
   const [verified, setVerified] = useState(ALL);
   const [cert, setCert] = useState(ALL);
   const q = useA<AdminTds[]>('/tds', { clientId, verified: opt(verified), certificateStatus: opt(cert) });
@@ -244,8 +245,8 @@ function TdsList() {
 }
 
 function CreditNotes() {
-  const [clientId, setClientId] = useState<string | undefined>();
-  const [range, setRange] = useState<DateRange>({ from: fyStart(todayIST()), to: todayIST() });
+  const [clientId, setClientId] = useStickyState<string | undefined>('clientId2', undefined);
+  const [range, setRange] = useStickyState<DateRange>('range', { from: fyStart(todayIST()), to: todayIST() });
   const q = useA<CreditNoteRow[]>('/credit-notes', { clientId, ...range });
   return (
     <>

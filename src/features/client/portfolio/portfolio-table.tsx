@@ -1,7 +1,7 @@
 'use client';
 
 import { CircleCheck, Factory, Search } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Sparkline } from '@/components/charts/sparkline';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -13,6 +13,7 @@ import { DASH, fmtCompact, fmtNum, fmtPct } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { PortfolioRow, PortfolioSummary } from '../engine-types';
 import { EXTRA_LOGSHEET, HEALTH_META, canOpenPlant, urgency } from './portfolio-ui';
+import { useStickyState } from '@/lib/ui-memory';
 
 type HealthFilter = 'all' | 'attention' | 'ok' | 'inactive';
 const needsAttention = (r: PortfolioRow) => r.health === 'critical' || r.health === 'warning';
@@ -44,10 +45,7 @@ function VarianceCell({ r }: { r: PortfolioRow }) {
   return (
     <div className="text-right">
       <div
-        className={cn(
-          'tabular font-medium',
-          isNeg ? 'text-danger-600' : isPos ? 'text-success-600' : 'text-ink-600',
-        )}
+        className={cn('tabular font-medium', isNeg ? 'text-danger-600' : isPos ? 'text-success-600' : 'text-ink-600')}
       >
         {isPos ? '+' : ''}
         {formatted}
@@ -97,9 +95,7 @@ function ComplianceCell({ r }: { r: PortfolioRow }) {
     <div>
       {rateDisplay}
       <Sub>
-        {c.streakClean > 0 && (
-          <span className="text-success-600">{c.streakClean}d clean</span>
-        )}
+        {c.streakClean > 0 && <span className="text-success-600">{c.streakClean}d clean</span>}
         {c.streakClean > 0 && outlet && ' · '}
         {outlet}
       </Sub>
@@ -114,12 +110,12 @@ function RunwayCell({ r }: { r: PortfolioRow }) {
   const daysLabel = rw.daysToEnd <= 90 ? 'text-warning-600' : '';
   return (
     <div className="text-xs whitespace-nowrap">
-      <div className={cn('tabular font-medium', daysLabel)}>
-        {fmtNum(rw.daysToEnd, 0)}d
-      </div>
+      <div className={cn('tabular font-medium', daysLabel)}>{fmtNum(rw.daysToEnd, 0)}d</div>
       <Sub>
         {rw.contractYear !== null && rw.totalYears !== null && (
-          <span>Yr {rw.contractYear}/{rw.totalYears}</span>
+          <span>
+            Yr {rw.contractYear}/{rw.totalYears}
+          </span>
         )}
         {rw.remainingValue !== null && (
           <>
@@ -264,9 +260,9 @@ export function PortfolioTable({
   loading: boolean;
   onOpen: (plantId: string) => void;
 }) {
-  const [filter, setFilter] = useState<HealthFilter>('all');
-  const [search, setSearch] = useState('');
-  const [sort, setSort] = useState('-variance');
+  const [filter, setFilter] = useStickyState<HealthFilter>('filter', 'all');
+  const [search, setSearch] = useStickyState('search', '');
+  const [sort, setSort] = useStickyState('sort', '-variance');
 
   const counts = useMemo(
     () => ({

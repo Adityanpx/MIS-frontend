@@ -20,6 +20,7 @@ import { qk } from '@/lib/query/keys';
 import { downloadExport, isDownloadable, isRunning, useExportJob, type ExportJob } from '../export-job';
 import { usePlants } from '../queries';
 import { ClientAdminOnly } from './company-api';
+import { useStickyState } from '@/lib/ui-memory';
 
 const TYPE_LABEL: Record<string, string> = {
   client_full: 'Full company export',
@@ -39,10 +40,13 @@ export function ExportView() {
     enabled: signedIn && isAdmin, // Client Admin only (403 otherwise)
     refetchInterval: (q) => (q.state.data?.some((e) => isRunning(e)) ? 3000 : false),
   });
-  const [pick, setPick] = useState<string[] | null>(null); // null = all plants
+  const [pick, setPick] = useStickyState<string[] | null>('pick', null); // null = all plants
   const [busy, setBusy] = useState(false);
-  const [plantId, setPlantId] = useState<string | undefined>();
-  const [range, setRange] = useState<DateRange>({ from: addDays(todayIST(), -90), to: addDays(todayIST(), -1) });
+  const [plantId, setPlantId] = useStickyState<string | undefined>('plantId', undefined);
+  const [range, setRange] = useStickyState<DateRange>('range', {
+    from: addDays(todayIST(), -90),
+    to: addDays(todayIST(), -1),
+  });
   const [jobId, setJobId] = useState<string | null>(null);
   const job = useExportJob(jobId);
   const pid = plantId ?? plants.data?.[0]?.id;

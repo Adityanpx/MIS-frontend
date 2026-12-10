@@ -19,7 +19,6 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
 import { DateRangePicker } from '@/components/date/date-range-picker';
 import { HoverLift, Stagger, StaggerItem } from '@/components/motion/primitives';
 import { PageHeader } from '@/components/shell/page-header';
@@ -31,6 +30,7 @@ import type { AdminReportKey } from '@/shared/enums';
 import type { ReportTable } from '../client/engine-types';
 import { ReportTableCard, type Row } from '../client/reports/report-kit';
 import { adminDownload, ClientSelect, FilterBar, useA } from './kit';
+import { useStickyState } from '@/lib/ui-memory';
 
 interface Def {
   key: AdminReportKey;
@@ -182,9 +182,9 @@ function ReportsHome() {
 }
 
 function OneReport({ def }: { def: Def }) {
-  const [range, setRange] = useState<DateRange>({ from: fyStart(todayIST()), to: todayIST() });
-  const [clientId, setClientId] = useState<string | undefined>();
-  const [windowDays, setWindowDays] = useState('90');
+  const [range, setRange] = useStickyState<DateRange>('range', { from: fyStart(todayIST()), to: todayIST() });
+  const [clientId, setClientId] = useStickyState<string | undefined>('clientId', undefined);
+  const [windowDays, setWindowDays] = useStickyState('windowDays', '90');
   const query = {
     clientId,
     ...(def.dated ? range : {}),

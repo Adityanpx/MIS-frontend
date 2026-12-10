@@ -26,6 +26,7 @@ import { usePlants } from '../queries';
 import { apiErrors, checkBody } from '../settings/queries';
 import { ClientAdminOnly, type UserDto } from './company-api';
 import { notifyInvalid } from '@/lib/form-errors';
+import { useStickyState } from '@/lib/ui-memory';
 
 type Status = 'all' | 'active' | 'invited' | 'disabled';
 const PAGE = 20;
@@ -285,19 +286,21 @@ function UserDrawer({
 export function UsersView() {
   const signedIn = useClientAuth().status === 'authenticated';
   const isAdmin = !!useClientAuth().profile?.user.isClientAdmin;
-  const [q, setQ] = useState('');
-  const [debounced, setDebounced] = useState('');
-  const [status, setStatus] = useState<Status>('all');
-  const [page, setPage] = useState(1);
+  const [q, setQ] = useStickyState('q', '');
+  const [debounced, setDebounced] = useState(q);
+  const [status, setStatus] = useStickyState<Status>('status', 'all');
+  const [page, setPage] = useStickyState('page', 1);
   const [sel, setSel] = useState<{ user: UserDto | null } | null>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
+    // a remembered search keeps its remembered page: only new typing goes back to page 1
+    if (q === debounced) return;
     const t = setTimeout(() => {
       setDebounced(q);
       setPage(1);
     }, 300);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, debounced, setPage]);
   const query = { q: debounced || undefined, status: status === 'all' ? undefined : status, page, pageSize: PAGE };
   const list = useQuery({
     queryKey: qk.client.users(query),

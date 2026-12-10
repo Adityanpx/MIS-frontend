@@ -48,6 +48,7 @@ import {
   type InvoiceStatus,
 } from './billing-api';
 import { PaidDialog, TdsDialog } from './billing-dialogs';
+import { useStickyState } from '@/lib/ui-memory';
 
 const BILLING_TABS = [
   { href: '/billing', label: 'Overview' },
@@ -381,9 +382,9 @@ export function BillingOverview() {
 const PAGE = 20;
 export function InvoicesView() {
   const router = useRouter();
-  const [status, setStatus] = useState<'all' | InvoiceStatus>('all');
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
+  const [status, setStatus] = useStickyState<'all' | InvoiceStatus>('status', 'all');
+  const [page, setPage] = useStickyState('page', 1);
+  const [search, setSearch] = useStickyState('search', '');
   const q = useInvoices({
     status: status === 'all' ? undefined : status,
     q: search.trim() || undefined,
@@ -464,7 +465,7 @@ export function InvoiceDetailView() {
   const q = useInvoice(id);
   const [paid, setPaid] = useState<InvoiceRef | null>(null);
   const [tds, setTds] = useState<InvoiceRef | null>(null);
-  const [tab, setTab] = useState<'lines' | 'payments' | 'tds' | 'credit'>('lines');
+  const [tab, setTab] = useStickyState<'lines' | 'payments' | 'tds' | 'credit'>('tab', 'lines');
   const i = q.data;
   const tdsTotal = (i?.tds ?? []).filter((t) => t.verified).reduce((a, t) => a + Number(t.amount), 0);
   return (
@@ -702,7 +703,7 @@ export function PaymentsView() {
   const pays = usePayments();
   const notes = useNotifications();
   const credit = useCredit();
-  const [tab, setTab] = useState<'payments' | 'notices' | 'credit'>('payments');
+  const [tab, setTab] = useStickyState<'payments' | 'notices' | 'credit'>('tab2', 'payments');
   return (
     <ClientAdminOnly title="Payments & receipts">
       <PageHeader

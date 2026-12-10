@@ -20,6 +20,7 @@ import { fmtDateTime } from '@/lib/format';
 import { qk } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 import { ClientAdminOnly, type AuditRow } from './company-api';
+import { useStickyState } from '@/lib/ui-memory';
 
 const PAGE = 25;
 /** The audit `entity` values a client sees (backend writeAudit calls). */
@@ -71,10 +72,10 @@ function Diff({ before, after }: { before: Record<string, unknown> | null; after
 export function AuditView() {
   const signedIn = useClientAuth().status === 'authenticated';
   const isAdmin = !!useClientAuth().profile?.user.isClientAdmin;
-  const [range, setRange] = useState<DateRange>({ from: addDays(todayIST(), -29), to: todayIST() });
-  const [action, setAction] = useState('');
-  const [page, setPage] = useState(1);
-  const [entity, setEntity] = useState('all');
+  const [range, setRange] = useStickyState<DateRange>('range', { from: addDays(todayIST(), -29), to: todayIST() });
+  const [action, setAction] = useStickyState('action', '');
+  const [page, setPage] = useStickyState('page', 1);
+  const [entity, setEntity] = useStickyState('entity', 'all');
   const [open, setOpen] = useState<number | string | null>(null);
   const query = {
     from: range.from,

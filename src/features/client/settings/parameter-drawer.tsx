@@ -295,7 +295,8 @@ export function ParameterDrawer({
       c = checkBody(parameterPatchBody, patch);
     }
     if (!c.ok) return setErrors(notifyInvalid(c.errors));
-    if (form.inputMode !== 'typed' && !check.ok) return setErrors(notifyInvalid({ formula: check.error ?? 'Invalid formula' }));
+    if (form.inputMode !== 'typed' && !check.ok)
+      return setErrors(notifyInvalid({ formula: check.error ?? 'Invalid formula' }));
     setErrors({});
     setBusy(true);
     try {

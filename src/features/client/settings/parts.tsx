@@ -13,7 +13,13 @@ import { todayIST } from '@/lib/dates';
 import { DASH, fmtAuto, fmtDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { usePlant } from '../plant-context';
-import { STANDARD_KIND_LABEL, type ParameterDto, type StandardKind, type StandardRow, type StandardsByKind } from './types';
+import {
+  STANDARD_KIND_LABEL,
+  type ParameterDto,
+  type StandardKind,
+  type StandardRow,
+  type StandardsByKind,
+} from './types';
 
 /** Settings writes are Client Admin only, and never while the account is read-only. */
 export function useCanEditSettings() {

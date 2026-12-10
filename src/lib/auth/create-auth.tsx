@@ -16,6 +16,7 @@ import type { ApiClient } from '@/lib/api/http';
 import { errorMessage } from '@/lib/api/errors';
 import { env } from '@/lib/env';
 import type { EnrolSecret, LoginResponse, LoginStep, MfaChallenge } from './types';
+import { clearUiMemory } from '@/lib/ui-memory';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'ended';
 export type EndReason = 'logout' | 'idle' | 'expired' | 'revoked' | 'act_as_ended' | null;
@@ -101,7 +102,8 @@ export function createAuth<P>(cfg: AuthConfig<P>) {
     const end = useCallback(
       (reason: EndReason) => {
         const wasActAs = actAsRef.current;
-        wipe();    
+        wipe();
+        if (reason === 'logout') clearUiMemory(cfg.area);
         setEndReason(wasActAs && reason !== 'logout' ? 'act_as_ended' : reason);
         setStatusBoth(wasActAs ? 'ended' : 'anonymous');
       },

@@ -40,6 +40,7 @@ import { ParametersTab } from './sheet/parameters-tab';
 import { PeopleTab } from './sheet/people-tab';
 import { StockTab } from './sheet/stock-tab';
 import type { ParameterDto } from './types';
+import { useStickyState } from '@/lib/ui-memory';
 
 interface Tab {
   id: string;
@@ -121,7 +122,7 @@ export function SetupWorkspace({ open, onClose }: { open: boolean; onClose: () =
   const { reloadProfile } = useClientAuth();
   const check = useSettings('go-live-check', can('settings.view'));
   const params = useSettings('parameters');
-  const [tab, setTab] = useState('parameters');
+  const [tab, setTab] = useStickyState('tab', 'parameters');
   const [startedEmpty, setStartedEmpty] = useState(false);
   const [busy, setBusy] = useState({ pending: 0, failed: false, saved: false });
   const [confirm, setConfirm] = useState(false);

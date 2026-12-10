@@ -439,7 +439,7 @@ export function YearlyAmounts({ years, price, hike }: { years: string; price: st
   const amounts = Array.from({ length: n }, (_, i) => Math.round(base * (1 + pct / 100) ** i * 100) / 100);
   const total = amounts.reduce((a, b) => a + b, 0);
   return (
-    <div className="rounded-inner bg-canvas sm:col-span-2 p-4">
+    <div className="rounded-inner bg-canvas p-4 sm:col-span-2">
       <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
         {amounts.map((a, i) => (
           <div key={i} className="flex justify-between gap-3">

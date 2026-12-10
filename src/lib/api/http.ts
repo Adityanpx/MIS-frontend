@@ -139,7 +139,10 @@ export function createApiClient(cfg: { name: 'client' | 'admin'; baseUrl: string
         });
       } catch (e) {
         if (e instanceof Error && e.name === 'AbortError') throw e;
-        if (canRetry && tryNo < backoff.length) { await sleepMs(backoff[tryNo]); continue; }
+        if (canRetry && tryNo < backoff.length) {
+          await sleepMs(backoff[tryNo]);
+          continue;
+        }
         throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the server.');
       }
 

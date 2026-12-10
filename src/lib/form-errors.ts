@@ -3,8 +3,15 @@ import { toast } from 'sonner';
 /** `subscription.pricePerYear` → "Price per year"; `_` (whole form) → no label. */
 function fieldLabel(path: string): string {
   if (path === '_') return '';
-  const last = path.split('.').filter((p) => !/^\d+$/.test(p)).pop() ?? path;
-  const words = last.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase();
+  const last =
+    path
+      .split('.')
+      .filter((p) => !/^\d+$/.test(p))
+      .pop() ?? path;
+  const words = last
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

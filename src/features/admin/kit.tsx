@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { INDIAN_STATES } from '@/shared/indian-states';
 import type { AdminClient } from './types';
 import { notifyInvalid } from '@/lib/form-errors';
+import { useStickyState } from '@/lib/ui-memory';
 
 /**
  * Super Admin data kit (File 5). Every admin read goes through `useA` / `useAList` (key = path + query),
@@ -250,9 +251,9 @@ export function ClientSelect({
 
 /** page + search + filters for a server-paged list */
 export function useListState<F extends Record<string, string | undefined>>(initial: F, pageSize = 25) {
-  const [page, setPage] = useState(1);
-  const [q, setQ] = useState('');
-  const [filters, setFilters] = useState<F>(initial);
+  const [page, setPage] = useStickyState('page', 1);
+  const [q, setQ] = useStickyState('q', '');
+  const [filters, setFilters] = useStickyState<F>('filters', initial);
   const set = <K extends keyof F>(k: K, v: F[K]) => {
     setFilters((f) => ({ ...f, [k]: v }));
     setPage(1);

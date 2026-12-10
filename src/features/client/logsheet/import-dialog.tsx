@@ -1,7 +1,15 @@
 'use client';
 
 import {
-  AlertTriangle, ArrowRight, CheckCircle2, Download, FileSpreadsheet, FileUp, Loader2, UploadCloud, X,
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  FileUp,
+  Loader2,
+  UploadCloud,
+  X,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
@@ -17,9 +25,7 @@ import { fmtDate, fmtDay } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { usePlant } from '../plant-context';
 import { importApi, invalidatePlantData } from './queries';
-import type {
-  ImportConflictPolicy, ImportConflictRow, ImportIssue, ImportPreview, ImportResult,
-} from './types';
+import type { ImportConflictPolicy, ImportConflictRow, ImportIssue, ImportPreview, ImportResult } from './types';
 
 type Step = 'range' | 'upload' | 'preview' | 'done';
 
@@ -35,9 +41,13 @@ function compactDateRanges(dates: string[]): string {
     out.push(runStart === runEnd ? fmtDay(runStart) : `${fmtDay(runStart)} → ${fmtDay(runEnd)}`);
   };
   for (const d of sorted) {
-    if (runEnd && addDays(runEnd, 1) === d) { runEnd = d; continue; }
+    if (runEnd && addDays(runEnd, 1) === d) {
+      runEnd = d;
+      continue;
+    }
     flush();
-    runStart = d; runEnd = d;
+    runStart = d;
+    runEnd = d;
   }
   flush();
   return out.join(', ');
@@ -66,9 +76,15 @@ function groupIssues(items: ImportIssue[]): Array<{ title: string; message: stri
     .map((g) => {
       const first = [...g.messages][0] ?? '';
       if (g.messages.size === 1) return { title: g.title, message: first, dates: g.dates };
-      const generic = first.replace(/^[^:]+:\s*-?\d[\d,]*(?:\.\d+)?\s+/, 'Value ').replace(/\s*\(\s*-?\d[\d,]*(?:\.\d+)?\s*\)/g, '');
+      const generic = first
+        .replace(/^[^:]+:\s*-?\d[\d,]*(?:\.\d+)?\s+/, 'Value ')
+        .replace(/\s*\(\s*-?\d[\d,]*(?:\.\d+)?\s*\)/g, '');
       const values = [...g.values].sort((a, b) => Number(a.replace(/,/g, '')) - Number(b.replace(/,/g, '')));
-      return { title: g.title, message: values.length ? `${generic} (values: ${values.join(', ')})` : generic, dates: g.dates };
+      return {
+        title: g.title,
+        message: values.length ? `${generic} (values: ${values.join(', ')})` : generic,
+        dates: g.dates,
+      };
     })
     .sort((a, b) => b.dates.length - a.dates.length || a.title.localeCompare(b.title));
 }
@@ -208,25 +224,23 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               />
             </Field>
           </div>
-          {rangeError && (
-            <p className="text-danger-600 text-sm">{rangeError}</p>
-          )}
-          <div className="rounded-xl bg-canvas p-4">
+          {rangeError && <p className="text-danger-600 text-sm">{rangeError}</p>}
+          <div className="bg-canvas rounded-xl p-4">
             <h4 className="text-ink-900 text-sm font-semibold">How it works</h4>
             <ol className="text-ink-700 mt-2 list-decimal space-y-1 pl-5 text-sm">
               <li>Download the template — it has one row per date and columns for every value you type.</li>
-              <li>Fill it in Excel. The <em>Std</em> row under each column heading shows the expected standard.</li>
+              <li>
+                Fill it in Excel. The <em>Std</em> row under each column heading shows the expected standard.
+              </li>
               <li>Upload the filled file here. We check every row before anything is saved.</li>
             </ol>
           </div>
           <div className="flex items-center justify-between gap-2 pt-2">
-            <Button variant="ghost" onClick={() => reset(true)}>Cancel</Button>
+            <Button variant="ghost" onClick={() => reset(true)}>
+              Cancel
+            </Button>
             <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                onClick={onDownloadTemplate}
-                disabled={!!rangeError || downloading}
-              >
+              <Button variant="secondary" onClick={onDownloadTemplate} disabled={!!rangeError || downloading}>
                 {downloading ? <Loader2 className="animate-spin" /> : <Download />}
                 Download template
               </Button>
@@ -261,9 +275,7 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               <>
                 <FileSpreadsheet className="text-brand-500 size-9" />
                 <p className="text-ink-900 text-sm font-semibold">{file.name}</p>
-                <p className="text-ink-500 text-xs">
-                  {(file.size / 1024).toFixed(1)} KB · click to replace
-                </p>
+                <p className="text-ink-500 text-xs">{(file.size / 1024).toFixed(1)} KB · click to replace</p>
               </>
             ) : (
               <>
@@ -275,7 +287,9 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           </label>
 
           <div className="flex items-center justify-between gap-2 pt-2">
-            <Button variant="ghost" onClick={() => setStep('range')}>Back</Button>
+            <Button variant="ghost" onClick={() => setStep('range')}>
+              Back
+            </Button>
             <div className="flex items-center gap-2">
               <Button variant="secondary" onClick={onDownloadTemplate} disabled={downloading}>
                 {downloading ? <Loader2 className="animate-spin" /> : <Download />}
@@ -294,7 +308,10 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
       {step === 'preview' && preview && (
         <div className="space-y-4">
           <div className="text-ink-600 text-sm">
-            File covers: <strong className="text-ink-900">{fmtDate(preview.from)} → {fmtDate(preview.to)}</strong>
+            File covers:{' '}
+            <strong className="text-ink-900">
+              {fmtDate(preview.from)} → {fmtDate(preview.to)}
+            </strong>
           </div>
           <SummaryStrip preview={preview} />
 
@@ -320,11 +337,7 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
           {/* Conflicts: days that already exist */}
           {preview.ok && preview.conflicts.length > 0 && (
-            <ConflictSection
-              conflicts={preview.conflicts}
-              value={conflict}
-              onChange={setConflict}
-            />
+            <ConflictSection conflicts={preview.conflicts} value={conflict} onChange={setConflict} />
           )}
 
           {/* Clean — nothing to warn about */}
@@ -338,7 +351,13 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           )}
 
           <div className="flex items-center justify-between gap-2 pt-2">
-            <Button variant="ghost" onClick={() => { setPreview(null); setStep('upload'); }}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setPreview(null);
+                setStep('upload');
+              }}
+            >
               Back
             </Button>
             {preview.ok ? (
@@ -347,7 +366,14 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                 Save {preview.rowsReady} day{preview.rowsReady === 1 ? '' : 's'}
               </Button>
             ) : (
-              <Button variant="secondary" onClick={() => { setPreview(null); setFile(null); setStep('upload'); }}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setPreview(null);
+                  setFile(null);
+                  setStep('upload');
+                }}
+              >
                 <X /> Upload a fixed file
               </Button>
             )}
@@ -358,7 +384,7 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
       {/* ──────── STEP: Done ──────── */}
       {step === 'done' && result && (
         <div className="space-y-4">
-          <div className="flex items-center gap-3 rounded-xl bg-success-50 p-4">
+          <div className="bg-success-50 flex items-center gap-3 rounded-xl p-4">
             <CheckCircle2 className="text-success-600 size-6" />
             <div className="flex-1">
               <p className="text-ink-900 text-sm font-semibold">Import complete</p>
@@ -404,7 +430,10 @@ function SummaryStrip({ preview }: { preview: ImportPreview }) {
 }
 
 function IssueSection({
-  tone, icon, title, items,
+  tone,
+  icon,
+  title,
+  items,
 }: {
   tone: 'danger' | 'warning';
   icon: React.ReactNode;
@@ -412,7 +441,12 @@ function IssueSection({
   items: Array<{ title: string; message: string; dates: string[] }>;
 }) {
   return (
-    <div className={cn('rounded-xl border p-3', tone === 'danger' ? 'border-danger-200 bg-danger-50/40' : 'border-warning-200 bg-warning-50/40')}>
+    <div
+      className={cn(
+        'rounded-xl border p-3',
+        tone === 'danger' ? 'border-danger-200 bg-danger-50/40' : 'border-warning-200 bg-warning-50/40',
+      )}
+    >
       <div className="mb-2 flex items-center gap-2">
         <span className={tone === 'danger' ? 'text-danger-600' : 'text-warning-600'}>{icon}</span>
         <p className="text-ink-900 text-sm font-semibold">{title}</p>
@@ -425,13 +459,13 @@ function IssueSection({
           >
             <div className="flex items-start justify-between gap-2">
               <span className="text-ink-900 font-semibold">{i.title}</span>
-              <span className={cn('tabular shrink-0 text-xs', tone === 'danger' ? 'text-danger-600' : 'text-warning-600')}>
+              <span
+                className={cn('tabular shrink-0 text-xs', tone === 'danger' ? 'text-danger-600' : 'text-warning-600')}
+              >
                 {i.dates.length} day{i.dates.length === 1 ? '' : 's'}
               </span>
             </div>
-            <div className={cn('text-xs', tone === 'danger' ? 'text-danger-600' : 'text-warning-600')}>
-              {i.message}
-            </div>
+            <div className={cn('text-xs', tone === 'danger' ? 'text-danger-600' : 'text-warning-600')}>{i.message}</div>
             <div className="text-ink-500 tabular mt-0.5 text-xs">{compactDateRanges(i.dates)}</div>
           </li>
         ))}
@@ -441,7 +475,9 @@ function IssueSection({
 }
 
 function ConflictSection({
-  conflicts, value, onChange,
+  conflicts,
+  value,
+  onChange,
 }: {
   conflicts: ImportConflictRow[];
   value: ImportConflictPolicy;
@@ -449,7 +485,7 @@ function ConflictSection({
 }) {
   const dates = conflicts.map((c) => c.date);
   return (
-    <div className="rounded-xl border border-warning-200 bg-warning-50/40 p-3">
+    <div className="border-warning-200 bg-warning-50/40 rounded-xl border p-3">
       <div className="mb-2 flex items-center gap-2">
         <AlertTriangle className="text-warning-600 size-4" />
         <p className="text-ink-900 text-sm font-semibold">
@@ -476,9 +512,15 @@ function ConflictSection({
 }
 
 function PolicyCard({
-  selected, onClick, title, body,
+  selected,
+  onClick,
+  title,
+  body,
 }: {
-  selected: boolean; onClick: () => void; title: string; body: string;
+  selected: boolean;
+  onClick: () => void;
+  title: string;
+  body: string;
 }) {
   return (
     <button
@@ -486,7 +528,9 @@ function PolicyCard({
       onClick={onClick}
       className={cn(
         'rounded-xl border p-3 text-left transition-all',
-        selected ? 'border-brand-500 bg-brand-50/60 ring-brand-500/30 ring-2' : 'border-line bg-surface hover:border-brand-300',
+        selected
+          ? 'border-brand-500 bg-brand-50/60 ring-brand-500/30 ring-2'
+          : 'border-line bg-surface hover:border-brand-300',
       )}
     >
       <p className="text-ink-900 text-sm font-semibold">{title}</p>

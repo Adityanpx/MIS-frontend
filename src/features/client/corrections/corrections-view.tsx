@@ -23,6 +23,7 @@ import { usePlant } from '../plant-context';
 import { allFields } from '../logsheet/form-engine';
 import { invalidatePlantData, logApi, useCorrectionRequests, useLogForm } from '../logsheet/queries';
 import type { CorrectionRequest } from '../logsheet/types';
+import { useStickyState } from '@/lib/ui-memory';
 
 type Status = CorrectionRequest['status'];
 const show = (v: unknown) =>
@@ -129,7 +130,7 @@ function RequestCard({
 /** Client Admin queue of correction requests (LOG-19/20). */
 export function CorrectionsView() {
   const { plant, can, readOnly } = usePlant();
-  const [status, setStatus] = useState<Status>('pending');
+  const [status, setStatus] = useStickyState<Status>('status', 'pending');
   const q = useCorrectionRequests(plant.id, status);
   const pending = useCorrectionRequests(plant.id, 'pending');
   const qc = useQueryClient();

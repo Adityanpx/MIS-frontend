@@ -1,14 +1,6 @@
 import type { StatDelta } from '@/components/data/stat-card';
 import { fmtNum, fmtAuto, fmtMillion } from '@/lib/format';
-import type {
-  Badge,
-  Flag,
-  ParamRow,
-  PerKind,
-  ResultLine,
-  StandardKind,
-  Triple,
-} from './engine-types';
+import type { Badge, Flag, ParamRow, PerKind, ResultLine, StandardKind, Triple } from './engine-types';
 
 /**
  * Presentation helpers for engine output. They only MAP the API's flags/colours

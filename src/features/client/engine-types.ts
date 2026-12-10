@@ -660,8 +660,13 @@ export interface OverviewPlant {
 }
 
 export type ActionKind =
-  | 'returned_logsheet' | 'draft_logsheet' | 'pending_correction'
-  | 'lab_exceedance' | 'stock_critical' | 'register_expired' | 'breakdown_critical';
+  | 'returned_logsheet'
+  | 'draft_logsheet'
+  | 'pending_correction'
+  | 'lab_exceedance'
+  | 'stock_critical'
+  | 'register_expired'
+  | 'breakdown_critical';
 
 export interface ActionItem {
   id: string;

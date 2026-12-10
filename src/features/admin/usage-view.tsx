@@ -11,6 +11,7 @@ import { DataTable } from '@/components/ui/table';
 import { fmtDate, fmtNum, fmtRelative } from '@/lib/format';
 import { ALL, ClientSelect, FilterBar, NameCell, opt, useA } from './kit';
 import type { UsageRow } from './types';
+import { useStickyState } from '@/lib/ui-memory';
 
 const FLAGS = [
   { value: 'noLogsheet3d', label: 'No logsheet for 3 days' },
@@ -115,7 +116,7 @@ export function UsageTable({
 export function UsageView() {
   const sp = useSearchParams();
   const [clientId, setClientId] = useState<string | undefined>();
-  const [flag, setFlag] = useState<string>(sp.get('flag') ?? ALL);
+  const [flag, setFlag] = useStickyState<string>('flag', sp.get('flag') ?? ALL);
   const q = useA<UsageRow[]>('/usage', { clientId, flag: opt(flag) });
   return (
     <>

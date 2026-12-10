@@ -11,6 +11,7 @@ import { Segmented } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import type { IssueCategory, IssueLevel, PortfolioIssue, PortfolioRow } from '../engine-types';
 import { CATEGORY_META, CATEGORY_ORDER, HEALTH_META, canOpenPlant, issueHref } from './portfolio-ui';
+import { useStickyState } from '@/lib/ui-memory';
 
 type LevelFilter = 'all' | IssueLevel;
 const PLANTS_COLLAPSED = 5;
@@ -38,7 +39,7 @@ export function IssuesPanel({
   isClientAdmin: boolean;
   loading: boolean;
 }) {
-  const [level, setLevel] = useState<LevelFilter>('all');
+  const [level, setLevel] = useStickyState<LevelFilter>('level', 'all');
   const [category, setCategory] = useState<IssueCategory | 'all'>('all');
   const [expanded, setExpanded] = useState(false);
 

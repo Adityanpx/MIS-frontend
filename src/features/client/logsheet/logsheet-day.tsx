@@ -245,34 +245,34 @@ function SubmittedSide({
   return (
     <Card padded={false} className="grid gap-4 rounded-md! p-3.5 lg:grid-cols-2">
       <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <span className="bg-success-50 text-success-600 grid size-11 place-items-center rounded-2xl">
-          <CheckCircle2 className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <p className="text-ink-900 text-base font-semibold">Submitted</p>
-          <p className="text-ink-500 truncate text-xs">
-            {l.submittedBy ?? '—'} · {fmtDateTime(l.submittedAt)}
-          </p>
+        <div className="flex items-center gap-3">
+          <span className="bg-success-50 text-success-600 grid size-11 place-items-center rounded-2xl">
+            <CheckCircle2 className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-ink-900 text-base font-semibold">Submitted</p>
+            <p className="text-ink-500 truncate text-xs">
+              {l.submittedBy ?? '—'} · {fmtDateTime(l.submittedAt)}
+            </p>
+          </div>
         </div>
-      </div>
-      <dl className="bg-canvas space-y-2 rounded-xl p-3.5 text-[13px]">
-        <div className="flex justify-between">
-          <dt className="text-ink-500">Status</dt>
-          <dd>
-            <StatusBadge status={l.status} size="sm" />
-          </dd>
-        </div>
-        <div className="flex justify-between">
-          <dt className="text-ink-500">Version</dt>
-          <dd className="text-ink-900 tabular font-semibold">{l.version}</dd>
-        </div>
-        <div className="flex justify-between">
-          <dt className="text-ink-500">Source</dt>
-          <dd className="text-ink-900 font-medium">{l.source === 'import' ? 'Excel import' : 'Entered online'}</dd>
-        </div>
-        {l.remarks && <p className="text-ink-700 border-line border-t pt-2 italic">&quot;{l.remarks}&quot;</p>}
-      </dl>
+        <dl className="bg-canvas space-y-2 rounded-xl p-3.5 text-[13px]">
+          <div className="flex justify-between">
+            <dt className="text-ink-500">Status</dt>
+            <dd>
+              <StatusBadge status={l.status} size="sm" />
+            </dd>
+          </div>
+          <div className="flex justify-between">
+            <dt className="text-ink-500">Version</dt>
+            <dd className="text-ink-900 tabular font-semibold">{l.version}</dd>
+          </div>
+          <div className="flex justify-between">
+            <dt className="text-ink-500">Source</dt>
+            <dd className="text-ink-900 font-medium">{l.source === 'import' ? 'Excel import' : 'Entered online'}</dd>
+          </div>
+          {l.remarks && <p className="text-ink-700 border-line border-t pt-2 italic">&quot;{l.remarks}&quot;</p>}
+        </dl>
       </div>
       {ed.mode === 'view' && (
         <div className="space-y-2 self-center">

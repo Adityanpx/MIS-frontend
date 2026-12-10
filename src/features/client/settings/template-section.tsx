@@ -41,10 +41,7 @@ export function TemplateSection() {
 
   return (
     <div className="space-y-6">
-      <SectionHeader
-        title="Templates"
-        description="Fast ways to fill a new plant: the standard STP set-up."
-      />
+      <SectionHeader title="Templates" description="Fast ways to fill a new plant: the standard STP set-up." />
       <div className="grid gap-6 lg:grid-cols-1">
         <PanelCard className="flex flex-col">
           <span className="bg-brand-50 text-brand-500 grid size-11 place-items-center rounded-2xl">

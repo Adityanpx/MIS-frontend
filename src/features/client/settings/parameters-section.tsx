@@ -18,6 +18,7 @@ import { ParameterDrawer } from './parameter-drawer';
 import { SectionHeader, SectionSkeleton, standardsTodayText } from './parts';
 import { useSettings } from './queries';
 import { BLOCK_LABEL, GROUP_LABEL, type ParameterDto, type ParamGroup } from './types';
+import { useStickyState } from '@/lib/ui-memory';
 
 const MODE = {
   typed: { label: 'Typed', tone: 'neutral' as const, icon: null },
@@ -29,7 +30,7 @@ const MODE = {
 export function ParametersSection() {
   const q = useSettings('parameters');
   useSettings('constants'); // formula helper in the drawer
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useStickyState('search', '');
   const [group, setGroup] = useState<'all' | ParamGroup>('all');
   const [showInactive, setShowInactive] = useState(false);
   const [sel, setSel] = useState<{ param: ParameterDto | null; n: number } | null>(null);

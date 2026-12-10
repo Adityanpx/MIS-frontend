@@ -5,6 +5,7 @@ import { motion } from 'motion/react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { BackButton } from './back-button';
 
 export interface Crumb {
   label: string;
@@ -35,22 +36,25 @@ export function PageHeader({
       className={cn('mb-6 flex flex-col gap-4 lg:mb-8 lg:flex-row lg:items-end lg:justify-between', className)}
     >
       <div className="min-w-0">
-        {crumbs && crumbs.length > 0 && (
-          <nav aria-label="Breadcrumb" className="text-ink-500 mb-2 flex flex-wrap items-center gap-1 text-xs">
-            {crumbs.map((c, i) => (
-              <span key={`${c.label}-${i}`} className="inline-flex items-center gap-1">
-                {i > 0 && <ChevronRight className="text-ink-300 size-3.5" />}
-                {c.href ? (
-                  <Link href={c.href} className="hover:text-ink-900">
-                    {c.label}
-                  </Link>
-                ) : (
-                  <span className="text-ink-700">{c.label}</span>
-                )}
-              </span>
-            ))}
-          </nav>
-        )}
+        <div className="mb-3 flex flex-wrap items-center gap-3 empty:hidden">
+          <BackButton fallback={crumbs?.filter((c) => c.href).at(-1)?.href} />
+          {crumbs && crumbs.length > 0 && (
+            <nav aria-label="Breadcrumb" className="text-ink-500 flex flex-wrap items-center gap-1 text-xs">
+              {crumbs.map((c, i) => (
+                <span key={`${c.label}-${i}`} className="inline-flex items-center gap-1">
+                  {i > 0 && <ChevronRight className="text-ink-300 size-3.5" />}
+                  {c.href ? (
+                    <Link href={c.href} className="hover:text-ink-900">
+                      {c.label}
+                    </Link>
+                  ) : (
+                    <span className="text-ink-700">{c.label}</span>
+                  )}
+                </span>
+              ))}
+            </nav>
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-ink-900 text-2xl font-semibold tracking-[-0.02em] sm:text-[28px]">{title}</h1>
           {badge}

@@ -47,11 +47,7 @@ const LC_STATE_LABEL: Record<string, string> = {
 };
 
 // --- One-liner summary ---
-function SummaryLine({
-  o,
-}: {
-  o: { expectedDate: string; totals: { expected: number; submitted: number } };
-}) {
+function SummaryLine({ o }: { o: { expectedDate: string; totals: { expected: number; submitted: number } } }) {
   const { expected, submitted } = o.totals;
   const missing = expected - submitted;
   if (expected === 0) return <p className="text-ink-600 text-sm">No logsheets are due yet.</p>;

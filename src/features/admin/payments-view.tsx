@@ -60,13 +60,14 @@ import {
 } from './kit';
 import type { AdminInvoice, AdminNotification, AdminPayment } from './types';
 import { notifyInvalid } from '@/lib/form-errors';
+import { useStickyState } from '@/lib/ui-memory';
 
 type Tab = 'payments' | 'notifications';
 
 /** /admin/payments — payments (OFF-01…08) and "I have paid" notifications (CA-12). */
 export function PaymentsView() {
   const sp = useSearchParams();
-  const [tab, setTab] = useState<Tab>(sp.get('tab') === 'notifications' ? 'notifications' : 'payments');
+  const [tab, setTab] = useStickyState<Tab>('tab', sp.get('tab') === 'notifications' ? 'notifications' : 'payments');
   const pending = useA<AdminNotification[]>('/payment-notifications', { status: 'pending' });
   return (
     <>
@@ -103,7 +104,7 @@ function PaymentsList() {
     status: sp.get('status') ?? ALL,
     needsReview: sp.get('needsReview') ?? ALL,
   });
-  const [range, setRange] = useState<DateRange>({ from: addDays(todayIST(), -365), to: todayIST() });
+  const [range, setRange] = useStickyState<DateRange>('range', { from: addDays(todayIST(), -365), to: todayIST() });
   const q = useAList<AdminPayment>('/payments', { ...l.query, ...range });
   const [open, setOpen] = useState<string | null>(null);
   return (
@@ -662,7 +663,7 @@ export function RecordPayment() {
 // ---------------------------------------------------------------- "I have paid" notifications
 
 function NotificationsList() {
-  const [status, setStatus] = useState<'pending' | 'verified' | 'rejected'>('pending');
+  const [status, setStatus] = useStickyState<'pending' | 'verified' | 'rejected'>('status', 'pending');
   const q = useA<AdminNotification[]>('/payment-notifications', { status });
   const [verify, setVerify] = useState<AdminNotification | null>(null);
   const [reject, setReject] = useState<AdminNotification | null>(null);

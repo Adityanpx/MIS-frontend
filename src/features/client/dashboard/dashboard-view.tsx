@@ -32,6 +32,7 @@ import { CashCard, RegistersCard, StaffCard } from './side-widgets';
 import { Last7Widget, TrendWidget } from './trend-widgets';
 import { toSegments } from './widgets';
 import { WidgetDrawer } from './widget-drawer';
+import { useStickyState } from '@/lib/ui-memory';
 
 function DashboardSkeleton() {
   return (
@@ -286,7 +287,7 @@ type DashTab = 'key' | 'chemicals' | 'compliance' | 'administrative' | 'maintena
 function V11DashboardTabs({ data, plantId }: { data: DashboardData; plantId: string }) {
   const tabs = data.tabs!;
   const labels = data.header.tabLabels ?? {};
-  const [tab, setTab] = useState<DashTab>('key');
+  const [tab, setTab] = useStickyState<DashTab>('tab', 'key');
 
   const tabItems: TabItem<DashTab>[] = [
     { value: 'key', label: labels.key ?? 'Key params' },

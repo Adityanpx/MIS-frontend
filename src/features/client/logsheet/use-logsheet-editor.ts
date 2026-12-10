@@ -61,6 +61,8 @@ export function useLogsheetEditor({
   const inFlight = useRef<Promise<void> | null>(null);
   const seq = useRef(0);
   const lastTyped = useRef(0);
+  /** The form with typing not yet sent to the server. */
+  const unsaved = useRef<LogsheetForm | null>(null);
   const date = form?.date ?? '';
 
   const setLockBoth = (l: LockState) => {
@@ -148,10 +150,25 @@ export function useLogsheetEditor({
     const d = date;
     return () => {
       if (timer.current) clearTimeout(timer.current);
-      if (lockRef.current.kind === 'mine' && d) {
-        lockRef.current = { kind: 'none' };
-        void logApi.unlock(plantId, d).catch(() => undefined);
-      }
+      const left = unsaved.current;
+      unsaved.current = null;
+      const mine = lockRef.current.kind === 'mine';
+      lockRef.current = { kind: 'none' };
+      const release = () => logApi.unlock(plantId, d).catch(() => undefined);
+      if (
+        left &&
+        left.date === d &&
+        !Object.keys(runChecks(left, valuesByCode(left, rawRef.current), false).errors).length
+      ) {
+        // read now: the next day replaces these values as soon as it loads
+        const items = toItems(left, rawRef.current);
+        const version = versionRef.current;
+        void logApi
+          .lock(plantId, d)
+          .then(() => logApi.saveDraft(plantId, d, items, version))
+          .catch((e) => toast.error('Draft not saved', { description: errorMessage(e) }))
+          .finally(release);
+      } else if (mine && d) void release();
     };
   }, [plantId, date]);
 
@@ -170,6 +187,7 @@ export function useLogsheetEditor({
     if (!(await ensureLock())) return;
     const started = seq.current;
     setSaveState('saving');
+    unsaved.current = null;
     const p = (async () => {
       try {
         const r = await logApi.saveDraft(plantId, form.date, toItems(form, rawRef.current), versionRef.current);
@@ -215,10 +233,11 @@ export function useLogsheetEditor({
       });
       if (mode !== 'entry') return;
       setSaveState('pending');
+      unsaved.current = form ?? null;
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => void save(), AUTOSAVE_MS);
     },
-    [mode, save],
+    [mode, save, form],
   );
 
   const saveNow = useCallback(async () => {
@@ -243,6 +262,7 @@ export function useLogsheetEditor({
     async (remarks?: string) => {
       if (!form) throw new Error('No form');
       if (timer.current) clearTimeout(timer.current);
+      unsaved.current = null;
       if (inFlight.current) await inFlight.current;
       try {
         const r = await logApi.submit(plantId, form.date, toItems(form, rawRef.current), versionRef.current, remarks);

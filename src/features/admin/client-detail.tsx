@@ -71,13 +71,14 @@ import type {
   UsageRow,
 } from './types';
 import { notifyInvalid } from '@/lib/form-errors';
+import { useStickyState } from '@/lib/ui-memory';
 
 type Tab = 'overview' | 'plants' | 'users' | 'billing' | 'documents' | 'history' | 'usage' | 'support' | 'data';
 
 /** /admin/clients/:id — one client with every tab of CL-02…CL-12. */
 export function ClientDetail({ id }: { id: string }) {
   const c = useA<AdminClient>(`/clients/${id}`);
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useStickyState<Tab>('tab', 'overview');
   const client = c.data;
   if (c.error)
     return (
@@ -346,8 +347,8 @@ function PlantsTab({ client }: { client: AdminClient }) {
 // ---------------------------------------------------------------- users
 
 function UsersTab({ client }: { client: AdminClient }) {
-  const [page, setPage] = useState(1);
-  const [status, setStatus] = useState<'all' | 'active' | 'invited' | 'disabled'>('all');
+  const [page, setPage] = useStickyState('page', 1);
+  const [status, setStatus] = useStickyState<'all' | 'active' | 'invited' | 'disabled'>('status', 'all');
   const q = useAList<ClientUser>(`/clients/${client.id}/users`, {
     page,
     pageSize: 20,
@@ -558,7 +559,7 @@ interface Credit {
 }
 function BillingTab({ client }: { client: AdminClient }) {
   const router = useRouter();
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useStickyState('page2', 1);
   const inv = useAList<AdminInvoice>('/invoices', { clientId: client.id, page, pageSize: 20 });
   const credit = useA<Credit>(`/clients/${client.id}/credit`);
   const [dlg, setDlg] = useState<'refund' | 'apply' | null>(null);

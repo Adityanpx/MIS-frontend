@@ -23,6 +23,7 @@ import { weekday } from '../engine-ui';
 import type { PdfDoc } from '../engine-types';
 import { useExportJob } from '../export-job';
 import { usePlant } from '../plant-context';
+import { useStickyState } from '@/lib/ui-memory';
 
 const TYPES: Array<{ type: PdfDoc['doc_type']; label: string; icon: LucideIcon }> = [
   { type: 'logsheet', label: 'Logsheet', icon: FileText },
@@ -35,7 +36,7 @@ export function PdfArchive() {
   const { plant, can } = usePlant();
   const signedIn = useClientAuth().status === 'authenticated';
   const yesterday = addDays(todayIST(), -1);
-  const [month, setMonth] = useState((yesterday < plant.omEnd ? yesterday : plant.omEnd).slice(0, 7));
+  const [month, setMonth] = useStickyState('month', (yesterday < plant.omEnd ? yesterday : plant.omEnd).slice(0, 7));
   const [y, m] = month.split('-').map(Number) as [number, number];
   const q = useQuery({
     queryKey: qk.client.pdfs(plant.id, y, m),
@@ -44,7 +45,7 @@ export function PdfArchive() {
     staleTime: 30_000,
   });
   const [busy, setBusy] = useState<string | null>(null);
-  const [range, setRange] = useState<DateRange>({ from: `${month}-01`, to: yesterday });
+  const [range, setRange] = useStickyState<DateRange>('range', { from: `${month}-01`, to: yesterday });
   const [exportId, setExportId] = useState<string | null>(null);
   const job = useExportJob(exportId);
 

@@ -15,17 +15,18 @@ import { addDays, todayIST, type DateRange } from '@/lib/dates';
 import { fmtDateTime } from '@/lib/format';
 import { ALL, adminDownload, ClientSelect, Fact, FilterBar, labelize, NameCell, opt, useAList } from './kit';
 import type { AdminAuditRow } from './types';
+import { useStickyState } from '@/lib/ui-memory';
 
 const fmtVal = (v: unknown) =>
   v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v);
 
 /** /admin/audit — every change on the platform, with before → after (SA-AUD-01/02). */
 export function AdminAuditView() {
-  const [page, setPage] = useState(1);
-  const [clientId, setClientId] = useState<string | undefined>();
-  const [actorType, setActorType] = useState(ALL);
-  const [action, setAction] = useState('');
-  const [range, setRange] = useState<DateRange>({ from: addDays(todayIST(), -30), to: todayIST() });
+  const [page, setPage] = useStickyState('page', 1);
+  const [clientId, setClientId] = useStickyState<string | undefined>('clientId', undefined);
+  const [actorType, setActorType] = useStickyState('actorType', ALL);
+  const [action, setAction] = useStickyState('action', '');
+  const [range, setRange] = useStickyState<DateRange>('range', { from: addDays(todayIST(), -30), to: todayIST() });
   const [open, setOpen] = useState<AdminAuditRow | null>(null);
   const filters = {
     clientId,
