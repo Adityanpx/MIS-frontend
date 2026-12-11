@@ -212,13 +212,7 @@ export function OverviewView() {
     [a.data, f.type, f.plant],
   );
   const totals = useMemo(() => totalsOf(selected), [selected]);
-  const scope =
-    f.plant !== 'all'
-      ? (selected[0]?.name ?? 'Plant')
-      : f.type === 'all'
-        ? `All plants (${selected.length})`
-        : `All ${f.type} plants (${selected.length})`;
-  const context = `${scope} · ${period.name.split(' · ')[0]}`;
+  const context = `Selected period · ${period.dates}`;
 
   /** Link of a card's report: the same filters plus what was clicked. */
   const open = useCallback(
@@ -289,7 +283,7 @@ export function OverviewView() {
         <div className={cn('transition-opacity duration-300', a.isPlaceholderData && 'opacity-60')}>
           <PeriodTotals f={f} totals={totals} context={context} open={open} />
           <QualityOverview f={f} totals={totals} context={context} open={open} />
-          <PlantStatus f={f} plants={selected} meta={meta} periodName={period.name.split(' · ')[0]!} open={open} />
+          <PlantStatus f={f} plants={selected} meta={meta} context={context} open={open} />
           <SummaryTable f={f} plants={selected} totals={totals} meta={meta} />
         </div>
       )}

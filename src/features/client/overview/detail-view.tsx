@@ -16,8 +16,9 @@ import { useOverview } from '../engine-queries';
 import { dailyQueryOf, parseFilters, resolvePeriod, useDaily, type DetailTable, type SectionId } from './analytics';
 
 const TITLE: Record<string, string> = {
-  treated: 'Plant-wise daily treated volume',
-  power: 'Plant-wise daily power consumed',
+  treated: 'Plant-wise daily Total Treated Volume',
+  power: 'Plant-wise daily Total Board Electricity Consumed',
+  biogas: 'Plant-wise daily Total Biogas Power Generated',
   chemical: 'Plant-wise daily chemical consumption',
   inlet: 'Plant-wise daily inlet quality',
   outlet: 'Plant-wise daily outlet quality',
@@ -26,6 +27,7 @@ const TITLE: Record<string, string> = {
 const KIND_OF: Record<SectionId, string> = {
   treated: 'treated',
   power: 'power',
+  biogas: 'biogas',
   chemicals: 'chemical',
   inlet: 'inlet',
   outlet: 'outlet',

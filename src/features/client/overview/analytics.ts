@@ -9,7 +9,7 @@ import { qk } from '@/lib/query/keys';
 
 /* ------------------------------------------------------------------ filters (all of them live in the URL) */
 export type PeriodKind = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
-export type SectionId = 'treated' | 'power' | 'chemicals' | 'inlet' | 'outlet';
+export type SectionId = 'treated' | 'power' | 'biogas' | 'chemicals' | 'inlet' | 'outlet';
 
 export const PERIOD_KINDS: Array<{ value: PeriodKind; label: string }> = [
   { value: 'daily', label: 'Daily' },
@@ -19,11 +19,12 @@ export const PERIOD_KINDS: Array<{ value: PeriodKind; label: string }> = [
   { value: 'custom', label: 'Custom range' },
 ];
 export const SECTIONS: Array<{ id: SectionId; label: string }> = [
-  { id: 'treated', label: 'Total treated volume' },
-  { id: 'power', label: 'Total power consumed' },
-  { id: 'chemicals', label: 'Chemical quantities consumed' },
-  { id: 'inlet', label: 'Inlet quality parameters' },
-  { id: 'outlet', label: 'Outlet quality parameters' },
+  { id: 'treated', label: 'Total Treated Volume' },
+  { id: 'power', label: 'Total Board Electricity Consumed' },
+  { id: 'biogas', label: 'Total Biogas Power Generated' },
+  { id: 'chemicals', label: 'Total Chemical Quantities Consumed' },
+  { id: 'inlet', label: 'Inlet Quality Parameters' },
+  { id: 'outlet', label: 'Outlet Quality Parameters' },
 ];
 export const MONTH_NAMES = [
   'January',
@@ -248,7 +249,10 @@ export function useDaily(opts: DailyOpts) {
 export interface Totals {
   plants: number;
   treated: number;
+  /** Electricity-board (EB) units. */
   power: number;
+  /** Biogas engine (BGE) generation. */
+  biogas: number;
   chemicals: Array<{ name: string; unit: string; code: string; total: number }>;
   inlet: Array<{ code: string; name: string; unit: string; decimals: number; avg: number | null }>;
   outlet: Array<{ code: string; name: string; unit: string; decimals: number; avg: number | null }>;
@@ -281,7 +285,8 @@ export function totalsOf(plants: PlantAnalytics[]): Totals {
   return {
     plants: ok.length,
     treated: ok.reduce((s, p) => s + (p.treated?.total ?? 0), 0),
-    power: ok.reduce((s, p) => s + (p.power?.total ?? 0), 0),
+    power: ok.reduce((s, p) => s + (p.power?.eb ?? 0), 0),
+    biogas: ok.reduce((s, p) => s + (p.power?.bge ?? 0), 0),
     chemicals: [...chem.values()],
     inlet: meanQuality(ok, 'inlet'),
     outlet: meanQuality(ok, 'outlet'),
