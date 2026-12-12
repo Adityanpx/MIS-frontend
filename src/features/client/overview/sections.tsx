@@ -300,18 +300,23 @@ export function PlantStatus({
           <h2 className={TITLE}>Plant Status</h2>
           <p className="text-ink-500 mt-0.5 text-xs">{context} · click a plant for its full report</p>
         </div>
-        <span className="text-ink-500 text-xs">{plants.length} plants shown</span>
+        <span className="text-ink-500 text-xs">
+          {plants.length} plant{plants.length === 1 ? '' : 's'} shown
+        </span>
       </div>
       {types.map((t) => {
         const group = plants.filter((p) => p.type === t);
         return (
           <div key={t} className="mb-6 last:mb-0">
-            <div className="mb-3 flex items-center gap-3">
-              <Badge tone="brand" shape="tag">
-                {typeShort(t)} · {group.length} plant{group.length === 1 ? '' : 's'}
-              </Badge>
-              <span className="bg-line h-px flex-1" />
-            </div>
+            {/* With a single plant type there is nothing to tell apart — skip the group heading. */}
+            {types.length > 1 && (
+              <div className="mb-3 flex items-center gap-3">
+                <Badge tone="brand" shape="tag">
+                  {typeShort(t)} · {group.length} plant{group.length === 1 ? '' : 's'}
+                </Badge>
+                <span className="bg-line h-px flex-1" />
+              </div>
+            )}
             <div className="grid gap-4 xl:grid-cols-2">
               {group.map((p) => {
                 const h = healthOf(meta.get(p.plantId));
