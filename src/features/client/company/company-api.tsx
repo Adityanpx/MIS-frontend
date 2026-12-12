@@ -44,6 +44,11 @@ export interface UserDto {
   plantRoles: Array<{ plantId: string; plantName: string; role: PlantRole }>;
 }
 
+/** Returned only right after /company/users (invite) or /company/users/:id/resend-invite. */
+export interface InviteLinkDto {
+  inviteLink: string;
+}
+
 export interface AuditRow {
   /** bigserial → a number in JSON */
   id: number | string;

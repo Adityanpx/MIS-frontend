@@ -1,13 +1,14 @@
 'use client';
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, MailPlus, Power, Send, ShieldCheck, UserPlus } from 'lucide-react';
+import { Copy, KeyRound, Link2, MailPlus, MessageCircle, Power, Send, ShieldCheck, UserPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shell/page-header';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Modal } from '@/components/ui/dialog';
 import { Drawer } from '@/components/ui/drawer';
 import { Field } from '@/components/ui/field';
 import { Input, SearchInput } from '@/components/ui/input';
@@ -24,7 +25,7 @@ import { PLANT_ROLES, type PlantRole } from '@/shared/enums';
 import { userInviteBody, userPatchBody } from '@/shared/schemas/company';
 import { usePlants } from '../queries';
 import { apiErrors, checkBody } from '../settings/queries';
-import { ClientAdminOnly, type UserDto } from './company-api';
+import { ClientAdminOnly, type InviteLinkDto, type UserDto } from './company-api';
 import { notifyInvalid } from '@/lib/form-errors';
 import { useStickyState } from '@/lib/ui-memory';
 
@@ -34,6 +35,65 @@ const roleOptions = [
   { value: 'none', label: 'No access' },
   ...PLANT_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] ?? r })),
 ];
+
+/**
+ * Shown right after an invite is created or resent: the raw link, so the Client Admin can share it themselves
+ * (WhatsApp, SMS, anywhere) whether or not an email provider is actually configured to deliver it.
+ */
+function InviteLinkModal({
+  info,
+  companyName,
+  onOpenChange,
+}: {
+  info: { link: string; name: string } | null;
+  companyName?: string;
+  onOpenChange: (o: boolean) => void;
+}) {
+  const message = info
+    ? `Hi ${info.name}, you've been invited to ${companyName ?? 'our company'} on OMMIS. Set your password and sign in: ${info.link}`
+    : '';
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success('Copied to clipboard');
+    } catch {
+      toast.error('Could not copy — select and copy it manually.');
+    }
+  };
+  return (
+    <Modal
+      open={!!info}
+      onOpenChange={(o) => !o && onOpenChange(false)}
+      title="Invitation link ready"
+      description="This link lets them set a password and sign in. Share it yourself — by WhatsApp, SMS, or however you like; it does not depend on e-mail delivery."
+      icon={<Link2 />}
+    >
+      {info && (
+        <div className="space-y-4">
+          <div>
+            <p className="text-ink-500 mb-1 text-xs font-medium">Link</p>
+            <div className="flex gap-2">
+              <Input readOnly value={info.link} onFocus={(e) => e.currentTarget.select()} />
+              <Button variant="secondary" onClick={() => void copy(info.link)}>
+                <Copy /> Copy
+              </Button>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => void copy(message)}>
+              <Copy /> Copy message
+            </Button>
+            <Button asChild>
+              <a href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">
+                <MessageCircle /> Share on WhatsApp
+              </a>
+            </Button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
 
 function UserDrawer({
   user,
@@ -52,6 +112,7 @@ function UserDrawer({
   const [roles, setRoles] = useState<Record<string, PlantRole | 'none'>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [linkInfo, setLinkInfo] = useState<{ link: string; name: string } | null>(null);
   const isNew = !user;
   const isMe = user?.id === profile?.user.id;
 
@@ -76,13 +137,14 @@ function UserDrawer({
     if (isMe) void reloadProfile();
   };
 
-  async function run(key: string, fn: () => Promise<unknown>, ok: string) {
+  /** Runs a mutation; returns its response (or `true` for a void one) on success, `false` on failure. */
+  async function run<T>(key: string, fn: () => Promise<T>, ok: string): Promise<T | boolean> {
     setBusy(key);
     try {
-      await fn();
+      const data = await fn();
       toast.success(ok);
       refresh();
-      return true;
+      return (data ?? true) as T | boolean;
     } catch (e) {
       setErrors(apiErrors(e));
       return false;
@@ -102,8 +164,15 @@ function UserDrawer({
         plantRoles: v.isClientAdmin ? [] : roleList,
       });
       if (!c.ok) return setErrors(notifyInvalid(c.errors));
-      if (await run('save', () => clientApi.post('/company/users', c.data), `Invitation sent to ${v.email}`))
+      const res = await run(
+        'save',
+        () => clientApi.post<UserDto & InviteLinkDto>('/company/users', c.data),
+        'Invitation created',
+      );
+      if (res) {
         onOpenChange(false);
+        if (typeof res === 'object') setLinkInfo({ link: res.inviteLink, name: v.name });
+      }
       return;
     }
     const patch: Record<string, unknown> = {};
@@ -143,142 +212,153 @@ function UserDrawer({
   }
 
   return (
-    <Drawer
-      open={open}
-      onOpenChange={onOpenChange}
-      width="lg"
-      title={isNew ? 'Invite a user' : user.name}
-      description={isNew ? 'They receive an e-mail to set their password. Roles can be changed any time.' : user.email}
-      footer={
-        <div className="flex w-full flex-wrap items-center gap-2">
-          {!isNew && user.status === 'invited' && (
-            <Button
-              variant="ghost"
-              disabled={blocked}
-              loading={busy === 'resend'}
-              onClick={() =>
-                void run(
-                  'resend',
-                  () => clientApi.post(`/company/users/${user.id}/resend-invite`),
-                  'Invitation sent again',
-                )
-              }
-            >
-              <Send /> Resend invite
-            </Button>
-          )}
-          {!isNew && user.status === 'active' && (
-            <Button
-              variant="ghost"
-              disabled={blocked}
-              loading={busy === 'reset'}
-              onClick={() =>
-                void run(
-                  'reset',
-                  () => clientApi.post(`/company/users/${user.id}/reset-password`),
-                  'Password reset e-mail sent',
-                )
-              }
-            >
-              <KeyRound /> Reset password
-            </Button>
-          )}
-          {!isNew && !isMe && (
-            <Button
-              variant={user.status === 'disabled' ? 'soft' : 'danger-soft'}
-              disabled={blocked}
-              loading={busy === 'status'}
-              onClick={() =>
-                void run(
-                  'status',
-                  () =>
-                    clientApi.post(`/company/users/${user.id}/${user.status === 'disabled' ? 'enable' : 'disable'}`),
-                  user.status === 'disabled' ? 'User enabled' : 'User disabled — signed out everywhere',
-                ).then((ok) => ok && onOpenChange(false))
-              }
-            >
-              <Power /> {user.status === 'disabled' ? 'Enable' : 'Disable'}
-            </Button>
-          )}
-          <span className="flex-1" />
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button onClick={save} loading={busy === 'save'} disabled={blocked}>
-            {isNew ? (
-              <>
-                <MailPlus /> Send invitation
-              </>
-            ) : (
-              'Save'
+    <>
+      <Drawer
+        open={open}
+        onOpenChange={onOpenChange}
+        width="lg"
+        title={isNew ? 'Invite a user' : user.name}
+        description={
+          isNew
+            ? "They can sign in once they set a password. You'll get a link to share with them right after."
+            : user.email
+        }
+        footer={
+          <div className="flex w-full flex-wrap items-center gap-2">
+            {!isNew && user.status === 'invited' && (
+              <Button
+                variant="ghost"
+                disabled={blocked}
+                loading={busy === 'resend'}
+                onClick={() =>
+                  void run(
+                    'resend',
+                    () => clientApi.post<InviteLinkDto>(`/company/users/${user.id}/resend-invite`),
+                    'Invitation link ready',
+                  ).then((res) => typeof res === 'object' && setLinkInfo({ link: res.inviteLink, name: user.name }))
+                }
+              >
+                <Send /> Resend invite
+              </Button>
             )}
-          </Button>
-        </div>
-      }
-    >
-      <div className="space-y-6">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Full name" required error={errors.name}>
-            <Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
-          </Field>
-          <Field label="Work e-mail" required error={errors.email}>
-            <Input
-              type="email"
-              value={v.email}
-              disabled={!isNew}
-              onChange={(e) => setV({ ...v, email: e.target.value })}
+            {!isNew && user.status === 'active' && (
+              <Button
+                variant="ghost"
+                disabled={blocked}
+                loading={busy === 'reset'}
+                onClick={() =>
+                  void run(
+                    'reset',
+                    () => clientApi.post(`/company/users/${user.id}/reset-password`),
+                    'Password reset e-mail sent',
+                  )
+                }
+              >
+                <KeyRound /> Reset password
+              </Button>
+            )}
+            {!isNew && !isMe && (
+              <Button
+                variant={user.status === 'disabled' ? 'soft' : 'danger-soft'}
+                disabled={blocked}
+                loading={busy === 'status'}
+                onClick={() =>
+                  void run(
+                    'status',
+                    () =>
+                      clientApi.post(`/company/users/${user.id}/${user.status === 'disabled' ? 'enable' : 'disable'}`),
+                    user.status === 'disabled' ? 'User enabled' : 'User disabled — signed out everywhere',
+                  ).then((ok) => ok && onOpenChange(false))
+                }
+              >
+                <Power /> {user.status === 'disabled' ? 'Enable' : 'Disable'}
+              </Button>
+            )}
+            <span className="flex-1" />
+            <Button variant="ghost" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button onClick={save} loading={busy === 'save'} disabled={blocked}>
+              {isNew ? (
+                <>
+                  <MailPlus /> Send invitation
+                </>
+              ) : (
+                'Save'
+              )}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Full name" required error={errors.name}>
+              <Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
+            </Field>
+            <Field label="Work e-mail" required error={errors.email}>
+              <Input
+                type="email"
+                value={v.email}
+                disabled={!isNew}
+                onChange={(e) => setV({ ...v, email: e.target.value })}
+              />
+            </Field>
+            <Field label="Mobile" error={errors.mobile} hint="Indian number, optional">
+              <Input inputMode="tel" value={v.mobile} onChange={(e) => setV({ ...v, mobile: e.target.value })} />
+            </Field>
+            <Field label="Designation" error={errors.designation}>
+              <Input value={v.designation} onChange={(e) => setV({ ...v, designation: e.target.value })} />
+            </Field>
+          </div>
+          <div className="rounded-inner border-line flex items-center justify-between gap-4 border p-4">
+            <div>
+              <p className="text-ink-900 flex items-center gap-2 text-sm font-semibold">
+                <ShieldCheck className="text-brand-500 size-4" /> Client Admin
+              </p>
+              <p className="text-ink-500 text-xs">Every plant, settings, users, billing and exports.</p>
+            </div>
+            <Switch
+              checked={v.isClientAdmin}
+              disabled={isMe}
+              onCheckedChange={(x) => setV({ ...v, isClientAdmin: x })}
+              aria-label="Client Admin"
             />
-          </Field>
-          <Field label="Mobile" error={errors.mobile} hint="Indian number, optional">
-            <Input inputMode="tel" value={v.mobile} onChange={(e) => setV({ ...v, mobile: e.target.value })} />
-          </Field>
-          <Field label="Designation" error={errors.designation}>
-            <Input value={v.designation} onChange={(e) => setV({ ...v, designation: e.target.value })} />
-          </Field>
-        </div>
-        <div className="rounded-inner border-line flex items-center justify-between gap-4 border p-4">
-          <div>
-            <p className="text-ink-900 flex items-center gap-2 text-sm font-semibold">
-              <ShieldCheck className="text-brand-500 size-4" /> Client Admin
-            </p>
-            <p className="text-ink-500 text-xs">Every plant, settings, users, billing and exports.</p>
           </div>
-          <Switch
-            checked={v.isClientAdmin}
-            disabled={isMe}
-            onCheckedChange={(x) => setV({ ...v, isClientAdmin: x })}
-            aria-label="Client Admin"
-          />
+          {!v.isClientAdmin && (
+            <div>
+              <p className="text-ink-900 mb-1 text-sm font-semibold">Plant roles</p>
+              <p className="text-ink-500 mb-3 text-xs">
+                Editor fills logsheets · Checker / Verifier review · Viewer reads reports. One role per plant.
+              </p>
+              <ul className="rounded-inner border-line divide-line divide-y border">
+                {(plants.data ?? []).map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-ink-900 truncate text-sm font-medium">{p.name}</p>
+                      <p className="text-ink-400 text-xs">{p.code}</p>
+                    </div>
+                    <Select
+                      size="sm"
+                      className="w-40"
+                      value={roles[p.id] ?? 'none'}
+                      onValueChange={(r) => setRoles({ ...roles, [p.id]: r as PlantRole | 'none' })}
+                      options={roleOptions}
+                      aria-label={`Role on ${p.name}`}
+                    />
+                  </li>
+                ))}
+              </ul>
+              {errors.plantRoles && <p className="text-danger-600 mt-2 text-xs">{errors.plantRoles}</p>}
+            </div>
+          )}
         </div>
-        {!v.isClientAdmin && (
-          <div>
-            <p className="text-ink-900 mb-1 text-sm font-semibold">Plant roles</p>
-            <p className="text-ink-500 mb-3 text-xs">
-              Editor fills logsheets · Checker / Verifier review · Viewer reads reports. One role per plant.
-            </p>
-            <ul className="rounded-inner border-line divide-line divide-y border">
-              {(plants.data ?? []).map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                  <div className="min-w-0">
-                    <p className="text-ink-900 truncate text-sm font-medium">{p.name}</p>
-                    <p className="text-ink-400 text-xs">{p.code}</p>
-                  </div>
-                  <Select
-                    size="sm"
-                    className="w-40"
-                    value={roles[p.id] ?? 'none'}
-                    onValueChange={(r) => setRoles({ ...roles, [p.id]: r as PlantRole | 'none' })}
-                    options={roleOptions}
-                    aria-label={`Role on ${p.name}`}
-                  />
-                </li>
-              ))}
-            </ul>
-            {errors.plantRoles && <p className="text-danger-600 mt-2 text-xs">{errors.plantRoles}</p>}
-          </div>
-        )}
-      </div>
-    </Drawer>
+      </Drawer>
+      <InviteLinkModal
+        info={linkInfo}
+        companyName={profile?.tenant.displayName}
+        onOpenChange={() => setLinkInfo(null)}
+      />
+    </>
   );
 }
 
