@@ -15,6 +15,7 @@ export type PlantAction =
   | 'pdf.generate'
   | 'pdf.zip'
   | 'reports.view'
+  | 'reports.download'
   | 'corrections.manage'
   | 'revenue.view';
 
@@ -29,6 +30,8 @@ const MATRIX: Record<PlantAction, MyPlantRole[]> = {
   'pdf.generate': ['client_admin', 'editor'],
   'pdf.zip': ['client_admin'],
   'reports.view': ['client_admin', 'editor', 'checker', 'verifier', 'viewer'],
+  /** Overview/Reports CSV, PDF and print exports — everyone can view the data, only CA/editor can export it. */
+  'reports.download': ['client_admin', 'editor'],
   'corrections.manage': ['client_admin'],
   'revenue.view': ['client_admin'],
 };

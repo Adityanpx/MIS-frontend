@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/card';
 import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { clientApi, errorMessage } from '@/lib/api';
 import { fmtDate, fmtNum } from '@/lib/format';
+import { can } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { typeShort, useQueryState } from '../company-filter';
 import { useOverview } from '../engine-queries';
@@ -114,6 +115,9 @@ export function OverviewDetailView() {
   const q = useDaily({ ...request, enabled: !!o && (ids === undefined || ids.length > 0) });
   const [busy, setBusy] = useState(false);
   const plants = (q.data?.plants ?? []).filter((p) => p.tables.length > 0);
+  // Exports are a Client Admin / editor action; everyone with reports.view can still see the tables on screen.
+  const roleOf = useMemo(() => new Map((o?.plants ?? []).map((p) => [p.plantId, p.myRole])), [o]);
+  const canDownload = plants.length > 0 && plants.every((p) => can(roleOf.get(p.plantId), 'reports.download'));
   const one = plantId ? plants[0] : undefined;
   const chemName = chem ? plants.flatMap((p) => p.tables).find((t) => t.key === `chemical:${chem}`)?.title : undefined;
   const title =
@@ -160,20 +164,27 @@ export function OverviewDetailView() {
         subtitle={`${period.name} · ${period.dates} · ${plants.length} plant${plants.length === 1 ? '' : 's'}`}
         crumbs={[{ label: 'Overview', href: '/' }, { label: title }]}
         actions={
-          <>
-            <Button variant="secondary" className="no-print" disabled={!plants.length} onClick={download}>
-              <Download />
-              Download CSV
-            </Button>
-            <Button variant="secondary" className="no-print" disabled={!plants.length} onClick={() => window.print()}>
-              <Printer />
-              Print
-            </Button>
-            <Button className="no-print" disabled={!plants.length} loading={busy} onClick={() => void downloadPdf()}>
-              <FileDown />
-              Download PDF
-            </Button>
-          </>
+          canDownload && (
+            <>
+              <Button variant="secondary" className="no-print" disabled={!plants.length} onClick={download}>
+                <Download />
+                Download CSV
+              </Button>
+              <Button
+                variant="secondary"
+                className="no-print"
+                disabled={!plants.length}
+                onClick={() => window.print()}
+              >
+                <Printer />
+                Print
+              </Button>
+              <Button className="no-print" disabled={!plants.length} loading={busy} onClick={() => void downloadPdf()}>
+                <FileDown />
+                Download PDF
+              </Button>
+            </>
+          )
         }
       />
       {q.isLoading || (!o && !q.isError) ? (
