@@ -108,3 +108,61 @@ export function usePlantAnalytics(from: string, to: string, plantId: string | un
     placeholderData: keepPreviousData,
   });
 }
+
+/* ------------------------------------------------------------------ one card's day-by-day drill-down */
+export type PlantDailyKind = 'key' | 'quality' | 'chemical' | 'staff' | 'safety' | 'expense';
+export interface PlantDailyCol {
+  key: string;
+  header: string;
+  decimals: number;
+}
+export interface PlantDailyFoot {
+  label: string;
+  value: number | null;
+  unit: string;
+  days?: boolean;
+  exceeded?: boolean;
+}
+export interface PlantDaily {
+  code: string;
+  title: string;
+  unit: string;
+  kind: PlantDailyKind;
+  columns: PlantDailyCol[];
+  rows: Array<Record<string, string | number | null>>;
+  footer: PlantDailyFoot[];
+  dataDays: number;
+}
+/** What a card click asks for: which plant, which card. */
+export interface DailyReq {
+  from: string;
+  to: string;
+  plantId: string | undefined;
+  kind: PlantDailyKind;
+  code: string;
+}
+
+export function usePlantDaily(req: DailyReq | null) {
+  const signedIn = useClientAuth().status === 'authenticated';
+  return useQuery({
+    queryKey: qk.client.plantDaily(
+      req?.from ?? '',
+      req?.to ?? '',
+      req?.plantId ?? '',
+      req?.kind ?? '',
+      req?.code ?? '',
+    ),
+    queryFn: () =>
+      clientApi.get<PlantDaily | null>('/overview/plant-analytics/daily', {
+        query: {
+          from: req!.from,
+          to: req!.to,
+          plant: req!.plantId || undefined,
+          kind: req!.kind,
+          code: req!.code,
+        },
+      }),
+    enabled: signedIn && !!req,
+    staleTime: 60_000,
+  });
+}

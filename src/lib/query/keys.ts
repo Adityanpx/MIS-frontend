@@ -17,6 +17,8 @@ export const qk = {
     overviewAnalytics: (from: string, to: string) => ['c', 'overview', 'analytics', from, to] as const,
     plantAnalytics: (from: string, to: string, plant: string) =>
       ['c', 'overview', 'plant-analytics', from, to, plant] as const,
+    plantDaily: (from: string, to: string, plant: string, kind: string, code: string) =>
+      ['c', 'overview', 'plant-daily', from, to, plant, kind, code] as const,
     overviewDaily: (key: string) => ['c', 'overview', 'daily', key] as const,
     dashboard: (plantId: string, date: string | null) =>
       ['c', 'plant', plantId, 'dashboard', date ?? 'latest'] as const,

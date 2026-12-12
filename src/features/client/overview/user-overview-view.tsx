@@ -1,7 +1,7 @@
 'use client';
 
 import { Factory } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -13,9 +13,11 @@ import { cn } from '@/lib/utils';
 import { useQueryState } from '../company-filter';
 import { useOverview } from '../engine-queries';
 import { parseFilters, resolvePeriod } from './analytics';
+import { PlantDetailModal } from './plant-detail-modal';
 import {
   parseGroups,
   usePlantAnalytics,
+  type DailyReq,
   type PlantExpenses,
   type PlantSafetyRow,
   type PlantStaffRow,
@@ -32,6 +34,7 @@ function greeting(): string {
 }
 
 const TITLE = 'text-brand-500 text-xl font-bold tracking-tight';
+const grid = 'grid gap-3 sm:grid-cols-2 xl:grid-cols-4';
 
 function GroupHead({ title, text }: { title: string; text: string }) {
   return (
@@ -42,103 +45,132 @@ function GroupHead({ title, text }: { title: string; text: string }) {
   );
 }
 
-/** One label → value line inside a card's breakdown. */
-function Row({ label, value, danger }: { label: string; value: ReactNode; danger?: boolean }) {
+/** The big headline figure on a card. */
+function Big({ value, unit }: { value: ReactNode; unit: string }) {
   return (
-    <div className="flex items-baseline justify-between gap-2">
-      <span className="text-ink-500">{label}</span>
-      <b className={cn('tabular text-right', danger ? 'text-danger-600' : 'text-ink-900')}>{value}</b>
+    <p className="mt-1 flex items-baseline gap-1">
+      <span className="text-brand-600 tabular text-3xl font-extrabold tracking-tight">{value}</span>
+      {unit && <span className="text-brand-600/70 text-sm font-semibold">({unit})</span>}
+    </p>
+  );
+}
+
+/** One labelled sub-figure box inside a card (Standard / Average / …). */
+function StatBox({ label, value, unit, wide }: { label: string; value: ReactNode; unit?: string; wide?: boolean }) {
+  return (
+    <div className={cn('bg-canvas rounded-lg px-2.5 py-1.5', wide && 'col-span-2')}>
+      <div className="text-ink-500 text-[10px] font-medium">{label}</div>
+      <div className="flex items-baseline justify-between gap-1">
+        <b className="text-ink-900 tabular min-w-0 truncate text-[13px]">{value}</b>
+        {unit && <span className="text-ink-400 shrink-0 text-[10px]">({unit})</span>}
+      </div>
     </div>
   );
 }
 
-/** The shell every card shares: title, a big headline figure with its unit, then the breakdown rows. */
-function CardShell({
-  title,
-  big,
-  unit,
-  children,
-}: {
-  title: string;
-  big: ReactNode;
-  unit: string;
-  children: ReactNode;
-}) {
+function LimitBox({ days }: { days: number }) {
+  const bad = days > 0;
   return (
-    <Card padded={false} className="h-full p-4 sm:px-5">
-      <h3 className="text-ink-700 text-sm font-semibold">{title}</h3>
-      <p className="text-ink-900 tabular mt-1.5 text-2xl font-bold tracking-tight">
-        {big} {unit && <span className="text-ink-500 text-sm font-medium">({unit})</span>}
-      </p>
-      <div className="border-line mt-2 grid gap-y-1 border-t pt-2 text-[12px]">{children}</div>
-    </Card>
+    <div
+      className={cn(
+        'col-span-2 flex items-center justify-between rounded-lg px-2.5 py-2',
+        bad ? 'bg-danger-50' : 'bg-success-50',
+      )}
+    >
+      <span className={cn('text-[11px] font-medium', bad ? 'text-danger-700' : 'text-success-700')}>
+        Limit Reached / Exceeded
+      </span>
+      <b className={cn('tabular text-sm', bad ? 'text-danger-600' : 'text-success-700')}>{days} (days)</b>
+    </div>
   );
 }
 
-const fv = (v: number | null, decimals: number, unit: string) =>
-  v === null ? '—' : `${fmtNum(v, decimals)}${unit ? ` ${unit}` : ''}`;
+/** Clickable card shell: opens the day-by-day detail popup. */
+function ClickCard({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-card border-line bg-surface hover:border-brand-300 hover:shadow-card block w-full cursor-pointer border p-4 text-left transition-[border-color,box-shadow]"
+    >
+      <h3 className="text-ink-600 text-xs font-semibold">{title}</h3>
+      {children}
+    </button>
+  );
+}
 
-/** Key / Quality / Chemicals card: value + Standard / Average / Minimum / Maximum / Limit Reached. */
-function StatCardView({ c }: { c: PlantStatCard }) {
+function StatCardView({ c, onOpen }: { c: PlantStatCard; onOpen: () => void }) {
   const d = c.decimals;
   const u = c.unit === 'value' ? '' : c.unit;
+  const f = (v: number | null) => (v === null ? '—' : fmtNum(v, d));
   return (
-    <CardShell title={c.name} big={c.value === null ? '—' : fmtNum(c.value, d)} unit={u}>
-      {c.standard !== null && <Row label="Standard" value={fv(c.standard, d, u)} />}
-      <Row label="Average" value={fv(c.avg, d, u)} />
-      <Row label="Minimum" value={fv(c.min, d, u)} />
-      <Row label="Maximum" value={fv(c.max, d, u)} />
-      <Row
-        label="Limit Reached / Exceeded"
-        value={`${c.exceedDays} day${c.exceedDays === 1 ? '' : 's'}`}
-        danger={c.exceedDays > 0}
-      />
-    </CardShell>
+    <ClickCard title={c.name} onClick={onOpen}>
+      <Big value={f(c.value)} unit={u} />
+      <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+        <StatBox label="Standard" value={f(c.standard)} unit={u} />
+        <StatBox label="Average" value={f(c.avg)} unit={u} />
+        <StatBox label="Minimum" value={f(c.min)} unit={u} />
+        <StatBox label="Maximum" value={f(c.max)} unit={u} />
+        <LimitBox days={c.exceedDays} />
+      </div>
+    </ClickCard>
   );
 }
 
-function StaffCardView({ r }: { r: PlantStaffRow }) {
+function StaffCardView({ r, onOpen }: { r: PlantStaffRow; onOpen: () => void }) {
   const n = (v: number | null) => (v === null ? '—' : fmtNum(v, 0));
   return (
-    <CardShell title={r.name} big={n(r.total)} unit="Nos">
-      <Row label="Total" value={n(r.total)} />
-      <Row label="Vacant" value={n(r.vacant)} danger={(r.vacant ?? 0) > 0} />
-      <Row label="On-Leave" value={n(r.leave)} />
-      <Row label="Absent" value={n(r.absent)} danger={(r.absent ?? 0) > 0} />
-    </CardShell>
+    <ClickCard title={r.name} onClick={onOpen}>
+      <Big value={n(r.total)} unit="Nos" />
+      <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+        <StatBox label="Total" value={n(r.total)} unit="Nos" />
+        <StatBox label="Vacant" value={n(r.vacant)} unit="Nos" />
+        <StatBox label="On-Leave" value={n(r.leave)} unit="Nos" />
+        <StatBox label="Absent" value={n(r.absent)} unit="Nos" />
+      </div>
+    </ClickCard>
   );
 }
 
-function SafetyCardView({ r }: { r: PlantSafetyRow }) {
+function SafetyCardView({ r, onOpen }: { r: PlantSafetyRow; onOpen: () => void }) {
+  const n = (v: number | null) => (v === null ? '—' : fmtNum(v, 0));
   return (
-    <CardShell title={r.name} big={r.available === null ? '—' : fmtNum(r.available, 0)} unit={r.unit}>
-      {r.standard !== null && <Row label="Standard" value={fv(r.standard, 0, r.unit)} />}
-      <Row label="Average" value={fv(r.avg, 0, r.unit)} />
-      <Row label="Minimum" value={fv(r.min, 0, r.unit)} />
-      <Row label="Maximum" value={fv(r.max, 0, r.unit)} />
-    </CardShell>
+    <ClickCard title={r.name} onClick={onOpen}>
+      <Big value={n(r.available)} unit={r.unit} />
+      <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+        <StatBox label="Standard" value={n(r.standard)} unit={r.unit} />
+        <StatBox label="Average" value={n(r.avg)} unit={r.unit} />
+        <StatBox label="Minimum" value={n(r.min)} unit={r.unit} />
+        <StatBox label="Maximum" value={n(r.max)} unit={r.unit} />
+      </div>
+    </ClickCard>
   );
 }
 
-function ExpenseCardView({ e }: { e: PlantExpenses }) {
-  const money = (v: number | null) => (v === null ? '—' : `₹ ${fmtNum(v, 0)}`);
+function ExpenseCardView({ e, onOpen }: { e: PlantExpenses; onOpen: () => void }) {
+  const m = (v: number | null) => (v === null ? '—' : `₹ ${fmtNum(v, 0)}`);
   return (
-    <CardShell title="Today's Expense Amount" big={e.amount === null ? '—' : `₹ ${fmtNum(e.amount, 0)}`} unit="">
-      <Row label="Expense Description" value={e.description ?? '—'} />
-      {e.standard !== null && <Row label="Standard" value={money(e.standard)} />}
-      <Row label="Average" value={money(e.avg)} />
-      <Row label="Minimum" value={money(e.min)} />
-      <Row label="Maximum" value={money(e.max)} />
-    </CardShell>
+    <ClickCard title="Today's Expense Amount" onClick={onOpen}>
+      <Big value={e.amount === null ? '—' : `₹ ${fmtNum(e.amount, 0)}`} unit="" />
+      <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+        <StatBox label="Expense Description" value={e.description ?? '—'} wide />
+        <StatBox label="Standard" value={m(e.standard)} />
+        <StatBox label="Average" value={m(e.avg)} />
+        <StatBox label="Minimum" value={m(e.min)} />
+        <StatBox label="Maximum" value={m(e.max)} />
+      </div>
+    </ClickCard>
   );
 }
 
-const grid = 'grid gap-4 sm:grid-cols-2 xl:grid-cols-4';
+function Subtitle({ children }: { children: ReactNode }) {
+  return <h3 className="text-ink-700 mt-4 mb-2 px-1 text-sm font-bold first:mt-0">{children}</h3>;
+}
 
 /**
- * Plant-operator home: one plant's full on-site picture for the chosen period, grouped exactly like the
- * site dashboard — Key Monitoring, Quality Control, Chemicals, Staff, Safety, Local Expenses. Every card
- * carries its own Standard / Average / Minimum / Maximum / Limit-reached, the same way the printed MIS does.
+ * Plant-operator home: one plant's full on-site picture for the chosen period, grouped like the site
+ * dashboard — Key Monitoring, Quality Control, Chemicals, Staff, Safety, Local Expenses. Each card shows
+ * its Standard / Average / Minimum / Maximum / Limit-reached and opens a day-by-day detail popup on click.
  */
 export function UserOverviewView() {
   const { profile } = useClientAuth();
@@ -158,7 +190,11 @@ export function UserOverviewView() {
     [home.data],
   );
   const first = profile?.user.name.split(' ')[0] ?? '';
-  const quality = [...(g?.inlet ?? []), ...(g?.outlet ?? [])];
+
+  // The day-by-day detail popup for the clicked card.
+  const [detail, setDetail] = useState<DailyReq | null>(null);
+  const open = (kind: DailyReq['kind'], code: string) =>
+    setDetail({ from: period.from, to: period.to, plantId: data?.plant?.plantId, kind, code });
 
   return (
     <>
@@ -211,20 +247,35 @@ export function UserOverviewView() {
               />
               <div className={grid}>
                 {g.key.map((c) => (
-                  <StatCardView key={c.code} c={c} />
+                  <StatCardView key={c.code} c={c} onOpen={() => open('key', c.code)} />
                 ))}
               </div>
             </>
           )}
 
-          {show('quality') && quality.length > 0 && (
+          {show('quality') && (g.inlet.length > 0 || g.outlet.length > 0) && (
             <>
               <GroupHead title="Quality Control" text="Inlet and outlet quality parameters (period average)" />
-              <div className={grid}>
-                {quality.map((c) => (
-                  <StatCardView key={c.code} c={c} />
-                ))}
-              </div>
+              {g.inlet.length > 0 && (
+                <>
+                  <Subtitle>Inlet Parameters</Subtitle>
+                  <div className={grid}>
+                    {g.inlet.map((c) => (
+                      <StatCardView key={c.code} c={c} onOpen={() => open('quality', c.code)} />
+                    ))}
+                  </div>
+                </>
+              )}
+              {g.outlet.length > 0 && (
+                <>
+                  <Subtitle>Outlet Parameters</Subtitle>
+                  <div className={grid}>
+                    {g.outlet.map((c) => (
+                      <StatCardView key={c.code} c={c} onOpen={() => open('quality', c.code)} />
+                    ))}
+                  </div>
+                </>
+              )}
             </>
           )}
 
@@ -233,7 +284,7 @@ export function UserOverviewView() {
               <GroupHead title="Chemicals & Consumables" text="Consumption against the contracted standard" />
               <div className={grid}>
                 {g.chemicals.map((c) => (
-                  <StatCardView key={c.code} c={c} />
+                  <StatCardView key={c.code} c={c} onOpen={() => open('chemical', c.code)} />
                 ))}
               </div>
             </>
@@ -244,7 +295,7 @@ export function UserOverviewView() {
               <GroupHead title="Staff Attendance" text="Strength, vacancies, leave and absence" />
               <div className={grid}>
                 {g.staff.map((r) => (
-                  <StaffCardView key={r.code} r={r} />
+                  <StaffCardView key={r.code} r={r} onOpen={() => open('staff', r.code)} />
                 ))}
               </div>
             </>
@@ -255,7 +306,7 @@ export function UserOverviewView() {
               <GroupHead title="Safety Items" text="Available against the required standard" />
               <div className={grid}>
                 {g.safety.map((r) => (
-                  <SafetyCardView key={r.code} r={r} />
+                  <SafetyCardView key={r.code} r={r} onOpen={() => open('safety', r.code)} />
                 ))}
               </div>
             </>
@@ -265,12 +316,14 @@ export function UserOverviewView() {
             <>
               <GroupHead title="Local Site Expenses" text="Site cash expenses for the period" />
               <div className={grid}>
-                <ExpenseCardView e={g.expenses} />
+                <ExpenseCardView e={g.expenses} onOpen={() => open('expense', 'EXPENSE')} />
               </div>
             </>
           )}
         </div>
       )}
+
+      <PlantDetailModal req={detail} onOpenChange={(o) => !o && setDetail(null)} />
     </>
   );
 }
