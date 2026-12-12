@@ -179,30 +179,38 @@ export function OverviewFilterBar({
             )}
           </motion.div>
 
-          <span aria-hidden className="bg-line mx-1 hidden h-6 w-px lg:block" />
+          {(types.length > 1 || plants.length > 1) && (
+            <span aria-hidden className="bg-line mx-1 hidden h-6 w-px lg:block" />
+          )}
 
-          <Select
-            size="sm"
-            className="w-[180px]"
-            aria-label="Plant type"
-            value={type}
-            onValueChange={(v) => {
-              setType(v);
-              setPlant('all');
-            }}
-            options={[{ value: 'all', label: 'All types' }, ...types.map((t) => ({ value: t, label: t }))]}
-          />
-          <Select
-            size="sm"
-            className="w-[230px]"
-            aria-label="Plant"
-            value={plant}
-            onValueChange={setPlant}
-            options={[
-              { value: 'all', label: 'All plants' },
-              ...plantChoices.map((x) => ({ value: x.plantId, label: x.name })),
-            ]}
-          />
+          {/* With one plant type (or none to pick from), the type filter has nothing to do — hide it. */}
+          {types.length > 1 && (
+            <Select
+              size="sm"
+              className="w-[180px]"
+              aria-label="Plant type"
+              value={type}
+              onValueChange={(v) => {
+                setType(v);
+                setPlant('all');
+              }}
+              options={[{ value: 'all', label: 'All types' }, ...types.map((t) => ({ value: t, label: t }))]}
+            />
+          )}
+          {/* With a single plant in scope, there is nothing to switch between — hide the picker. */}
+          {plants.length > 1 && (
+            <Select
+              size="sm"
+              className="w-[230px]"
+              aria-label="Plant"
+              value={plant}
+              onValueChange={setPlant}
+              options={[
+                { value: 'all', label: 'All plants' },
+                ...plantChoices.map((x) => ({ value: x.plantId, label: x.name })),
+              ]}
+            />
+          )}
 
           <div className="ml-auto flex items-center gap-2">
             {narrowed && (
