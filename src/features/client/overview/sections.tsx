@@ -1,6 +1,8 @@
 'use client';
 
 import { Droplets, Recycle, Zap } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -11,8 +13,7 @@ import { MisTableShell, misTd, misTh } from '../mis/mis-tables';
 import type { OverviewPlant } from '../engine-types';
 import type { OverviewFilters, PlantAnalytics, QualityStat, Totals } from './analytics';
 
-/** Opens a card's report in the detail popup; clicking a card never navigates away from the overview. */
-export type Open = (kind: string, extra?: Record<string, string>) => void;
+export type Open = (kind: string, extra?: Record<string, string>) => string;
 
 /** Section and panel titles share one style. */
 const TITLE = 'text-brand-500 text-xl font-bold tracking-tight';
@@ -27,14 +28,14 @@ function GroupHead({ title, text }: { title: string; text: string }) {
 }
 
 function TotalCard({
-  onClick,
+  href,
   title,
   icon,
   value,
   unit,
   context,
 }: {
-  onClick: () => void;
+  href: string;
   title: string;
   icon: ReactNode;
   value: string;
@@ -42,16 +43,18 @@ function TotalCard({
   context: string;
 }) {
   return (
-    <Card interactive padded={false} className="h-full p-4 sm:px-5" onClick={onClick}>
-      <span className="bg-brand-50 text-brand-500 absolute top-4 right-4 grid size-9 place-items-center rounded-xl [&_svg]:size-[18px]">
-        {icon}
-      </span>
-      <h3 className="text-ink-700 pr-12 text-sm font-semibold">{title}</h3>
-      <p className="text-ink-500 mt-1.5 text-[11px]">{context}</p>
-      <p className="text-ink-900 tabular mt-1.5 text-3xl font-bold tracking-tight">
-        {value} <span className="text-ink-500 text-sm font-medium">{unit}</span>
-      </p>
-    </Card>
+    <Link href={href} className="block">
+      <Card interactive padded={false} className="h-full p-4 sm:px-5">
+        <span className="bg-brand-50 text-brand-500 absolute top-4 right-4 grid size-9 place-items-center rounded-xl [&_svg]:size-[18px]">
+          {icon}
+        </span>
+        <h3 className="text-ink-700 pr-12 text-sm font-semibold">{title}</h3>
+        <p className="text-ink-500 mt-1.5 text-[11px]">{context}</p>
+        <p className="text-ink-900 tabular mt-1.5 text-3xl font-bold tracking-tight">
+          {value} <span className="text-ink-500 text-sm font-medium">{unit}</span>
+        </p>
+      </Card>
+    </Link>
   );
 }
 
@@ -96,6 +99,7 @@ export function PeriodTotals({
   context: string;
   open: Open;
 }) {
+  const router = useRouter();
   const has = (s: string) => f.sections.includes(s as never);
   if (!has('treated') && !has('power') && !has('biogas') && !has('chemicals')) return null;
   return (
@@ -104,7 +108,7 @@ export function PeriodTotals({
       <div className="grid gap-4 md:grid-cols-3">
         {has('treated') && (
           <TotalCard
-            onClick={() => open('treated')}
+            href={open('treated')}
             title="Total Treated Volume"
             icon={<Droplets />}
             value={fmtNum(totals.treated, 1)}
@@ -114,7 +118,7 @@ export function PeriodTotals({
         )}
         {has('power') && (
           <TotalCard
-            onClick={() => open('power')}
+            href={open('power')}
             title="Total Board Electricity Consumed"
             icon={<Zap />}
             value={fmtNum(totals.power, 0)}
@@ -124,7 +128,7 @@ export function PeriodTotals({
         )}
         {has('biogas') && (
           <TotalCard
-            onClick={() => open('biogas')}
+            href={open('biogas')}
             title="Total Biogas Power Generated"
             icon={<Recycle />}
             value={fmtNum(totals.biogas, 0)}
@@ -146,7 +150,7 @@ export function PeriodTotals({
                   name={c.name}
                   context={context}
                   value={`${fmtNum(c.total, 0)} ${c.unit}`}
-                  onClick={() => open('chemical', { chem: c.code })}
+                  onClick={() => router.push(open('chemical', { chem: c.code }))}
                 />
               ))}
             </div>
@@ -163,29 +167,31 @@ const qv = (q: { avg: number | null; unit: string; decimals: number }) =>
     : `${fmtNum(q.avg, q.unit === 'value' ? 2 : Math.min(q.decimals, 2))}${q.unit === 'value' ? '' : ` ${q.unit}`}`;
 
 function QualityCard({
-  onClick,
+  href,
   title,
   rows,
   context,
 }: {
-  onClick: () => void;
+  href: string;
   title: string;
   rows: Totals['inlet'];
   context: string;
 }) {
   return (
-    <Card interactive padded={false} className="p-4 sm:px-5" onClick={onClick}>
-      <h3 className="text-ink-900 mb-3 text-base font-semibold">{title}</h3>
-      {rows.length === 0 ? (
-        <p className="text-ink-500 text-sm">No readings for this period.</p>
-      ) : (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {rows.map((q) => (
-            <Tile key={q.code} name={q.name} context={context} value={qv(q)} />
-          ))}
-        </div>
-      )}
-    </Card>
+    <Link href={href} className="block">
+      <Card interactive padded={false} className="p-4 sm:px-5">
+        <h3 className="text-ink-900 mb-3 text-base font-semibold">{title}</h3>
+        {rows.length === 0 ? (
+          <p className="text-ink-500 text-sm">No readings for this period.</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {rows.map((q) => (
+              <Tile key={q.code} name={q.name} context={context} value={qv(q)} />
+            ))}
+          </div>
+        )}
+      </Card>
+    </Link>
   );
 }
 
@@ -212,20 +218,10 @@ export function QualityOverview({
       />
       <div className="space-y-4">
         {inlet && (
-          <QualityCard
-            onClick={() => open('inlet')}
-            title="Inlet Quality Parameters"
-            rows={totals.inlet}
-            context={context}
-          />
+          <QualityCard href={open('inlet')} title="Inlet Quality Parameters" rows={totals.inlet} context={context} />
         )}
         {outlet && (
-          <QualityCard
-            onClick={() => open('outlet')}
-            title="Outlet Quality Parameters"
-            rows={totals.outlet}
-            context={context}
-          />
+          <QualityCard href={open('outlet')} title="Outlet Quality Parameters" rows={totals.outlet} context={context} />
         )}
       </div>
     </>
@@ -294,6 +290,7 @@ export function PlantStatus({
   context: string;
   open: Open;
 }) {
+  const router = useRouter();
   const types = [...new Set(plants.map((p) => p.type))].sort();
   const has = (s: string) => f.sections.includes(s as never);
   return (
@@ -303,23 +300,18 @@ export function PlantStatus({
           <h2 className={TITLE}>Plant Status</h2>
           <p className="text-ink-500 mt-0.5 text-xs">{context} · click a plant for its full report</p>
         </div>
-        <span className="text-ink-500 text-xs">
-          {plants.length} plant{plants.length === 1 ? '' : 's'} shown
-        </span>
+        <span className="text-ink-500 text-xs">{plants.length} plants shown</span>
       </div>
       {types.map((t) => {
         const group = plants.filter((p) => p.type === t);
         return (
           <div key={t} className="mb-6 last:mb-0">
-            {/* With a single plant type there is nothing to tell apart — skip the group heading. */}
-            {types.length > 1 && (
-              <div className="mb-3 flex items-center gap-3">
-                <Badge tone="brand" shape="tag">
-                  {typeShort(t)} · {group.length} plant{group.length === 1 ? '' : 's'}
-                </Badge>
-                <span className="bg-line h-px flex-1" />
-              </div>
-            )}
+            <div className="mb-3 flex items-center gap-3">
+              <Badge tone="brand" shape="tag">
+                {typeShort(t)} · {group.length} plant{group.length === 1 ? '' : 's'}
+              </Badge>
+              <span className="bg-line h-px flex-1" />
+            </div>
             <div className="grid gap-4 xl:grid-cols-2">
               {group.map((p) => {
                 const h = healthOf(meta.get(p.plantId));
@@ -332,7 +324,7 @@ export function PlantStatus({
                     interactive
                     padded={false}
                     className="p-4 sm:p-5"
-                    onClick={() => open('plant', { plantId: p.plantId })}
+                    onClick={() => router.push(open('plant', { plantId: p.plantId }))}
                   >
                     <div className="flex items-center justify-between">
                       <Badge tone="neutral" shape="tag">
@@ -385,7 +377,7 @@ export function PlantStatus({
                                 key={c.code}
                                 k={c.name}
                                 v={`${fmtNum(c.consumed, 0)} ${c.unit}`}
-                                onClick={() => open('chemical', { plantId: p.plantId, chem: c.code })}
+                                onClick={() => router.push(open('chemical', { plantId: p.plantId, chem: c.code }))}
                               />
                             ))}
                           </Group>
