@@ -2,7 +2,7 @@
 
 import { AlertTriangle, CreditCard, Factory } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -15,6 +15,7 @@ import { useQueryState } from '../company-filter';
 import { useOverview } from '../engine-queries';
 import type { ActionItem, BillingCard, OverviewPlant } from '../engine-types';
 import { parseFilters, resolvePeriod, totalsOf, useAnalytics } from './analytics';
+import { CardDetailModal, type CardRequest } from './card-detail-modal';
 import { OverviewFilterBar } from './filters';
 import { PeriodTotals, PlantStatus, QualityOverview, SummaryTable } from './sections';
 
@@ -186,7 +187,7 @@ function BillingCardView({ billing }: { billing: BillingCard }) {
 export function OverviewView() {
   const { profile } = useClientAuth();
   const q = useOverview();
-  const { get, set, sp } = useQueryState();
+  const { get, set } = useQueryState();
   const o = q.data;
   const f = useMemo(() => parseFilters(get), [get]);
   const period = useMemo(() => resolvePeriod(f.period), [f.period]);
@@ -214,15 +215,11 @@ export function OverviewView() {
   const totals = useMemo(() => totalsOf(selected), [selected]);
   const context = `Selected period · ${period.dates}`;
 
-  /** Link of a card's report: the same filters plus what was clicked. */
+  /** Opens a card's report in the detail popup, with the same filters plus what was clicked. */
+  const [card, setCard] = useState<CardRequest>(null);
   const open = useCallback(
-    (kind: string, extra: Record<string, string> = {}) => {
-      const next = new URLSearchParams(sp.toString());
-      next.set('kind', kind);
-      for (const [k, v] of Object.entries(extra)) next.set(k, v);
-      return `/overview/detail?${next.toString()}`;
-    },
-    [sp],
+    (kind: string, extra: Record<string, string> = {}) => setCard({ kind, chem: extra.chem, plantId: extra.plantId }),
+    [],
   );
 
   const first = profile?.user.name.split(' ')[0] ?? '';
@@ -296,6 +293,8 @@ export function OverviewView() {
           {q.isLoading ? <Skeleton className="rounded-inner h-24" /> : <ActionQueue actions={o?.actions ?? []} />}
         </Card>
       </div>
+
+      <CardDetailModal req={card} f={f} period={period} o={o} onOpenChange={(open) => !open && setCard(null)} />
     </>
   );
 }
