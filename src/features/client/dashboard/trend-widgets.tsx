@@ -14,7 +14,7 @@ import { CountUp } from '@/components/motion/count-up';
 import { addDays, addMonths, startOfMonth } from '@/lib/dates';
 import { fmtDay, fmtNum } from '@/lib/format';
 import { useTrend } from '../engine-queries';
-import type { ParamCard, TrendRow } from '../engine-types';
+import type { ParamCard } from '../engine-types';
 import { badgeDelta, fmtUnitValue, unitLabel, weekday } from '../engine-ui';
 
 const maxISO = (a: string, b: string) => (a > b ? a : b);
@@ -23,8 +23,12 @@ const maxISO = (a: string, b: string) => (a > b ? a : b);
 export function useFocusSeries(plantId: string, code: string | null, date: string, misStart: string) {
   const from = maxISO(misStart, addMonths(startOfMonth(date), -1));
   const q = useTrend(plantId, code, from, date);
+  const valueKey = `${code}_value`;
+  const stdKey = `${code}_std`;
   return useMemo(() => {
-    const rows: TrendRow[] = q.data?.rows ?? [];
+    const rows = (q.data?.rows ?? []) as Array<{ date: string; [k: string]: string | number | null }>;
+    const value = (r: (typeof rows)[number]) => r[valueKey] as number | null;
+    const std = (r: (typeof rows)[number]) => r[stdKey] as number | null;
     const curStart = startOfMonth(date);
     const prevStart = addMonths(curStart, -1);
     const cur = rows.filter((r) => r.date >= curStart);
@@ -37,17 +41,17 @@ export function useFocusSeries(plantId: string, code: string | null, date: strin
       const c = cur.find((r) => Number(r.date.slice(8)) === day);
       return {
         day: String(day),
-        current: c?.value ?? null,
-        previous: prev.get(day)?.value ?? null,
+        current: c ? value(c) : null,
+        previous: prev.has(day) ? value(prev.get(day)!) : null,
         date: c?.date ?? `${curStart.slice(0, 8)}${String(day).padStart(2, '0')}`,
       };
     });
-    const values = cur.map((r) => r.value).filter((v): v is number => v !== null);
+    const values = cur.map(value).filter((v): v is number => v !== null);
     const avg = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
-    const std = [...cur].reverse().find((r) => r.std !== null)?.std ?? null;
+    const stdLatest = [...cur].reverse().map(std).find((v) => v !== null) ?? null;
     const last7 = rows.filter((r) => r.date > addDays(date, -7) && r.date <= date);
-    return { query: q, series, avg, std, last7 };
-  }, [q, date]);
+    return { query: q, series, avg, std: stdLatest, last7: last7.map((r) => ({ date: r.date, value: value(r) })) };
+  }, [q, date, valueKey, stdKey]);
 }
 
 export function TrendWidget({
@@ -89,7 +93,7 @@ export function TrendWidget({
               items={[
                 {
                   label: 'Open trend report',
-                  onSelect: () => window.location.assign(`/reports/trend?plant=${plantId}&param=${focus?.code ?? ''}`),
+                  onSelect: () => window.location.assign(`/reports/trend?plant=${plantId}&params=${focus?.code ?? ''}`),
                 },
               ]}
             />
@@ -176,7 +180,7 @@ export function Last7Widget({
         subtitle={focus ? `${focus.title} · ${unitLabel(unit)}` : undefined}
         action={
           <Link
-            href={`/reports/trend?plant=${plantId}&param=${focus?.code ?? ''}`}
+            href={`/reports/trend?plant=${plantId}&params=${focus?.code ?? ''}`}
             className="text-ink-400 hover:bg-muted-bg hover:text-ink-900 grid size-8 place-items-center rounded-full"
             aria-label="Open trend report"
           >

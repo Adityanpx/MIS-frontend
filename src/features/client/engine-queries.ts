@@ -13,7 +13,6 @@ import type {
   PortfolioRow,
   PortfolioSummary,
   ReportTable,
-  TrendRow,
 } from './engine-types';
 
 const useSignedIn = () => useClientAuth().status === 'authenticated';
@@ -50,11 +49,14 @@ export function useMis(plantId: string, date: string | null, from?: string | nul
   });
 }
 
+/** One parameter's trend, keyed `${param}_value` / `${param}_std` per row (the trend report supports several at once). */
 export function useTrend(plantId: string, param: string | null, from: string, to: string) {
   return useQuery({
     queryKey: qk.client.trend(plantId, param ?? '', from, to),
     queryFn: () =>
-      clientApi.get<ReportTable<TrendRow>>(`/plants/${plantId}/reports/trend`, { query: { param, from, to } }),
+      clientApi.get<ReportTable<Record<string, string | number | null>>>(`/plants/${plantId}/reports/trend`, {
+        query: { params: param, from, to },
+      }),
     enabled: useSignedIn() && !!param && from <= to,
     staleTime: ENGINE_STALE,
     placeholderData: keepPreviousData,

@@ -231,7 +231,7 @@ export function alertHref(plantId: string, date: string, a: PlantAlert): string 
     case 'safety':
       return `/mis?plant=${plantId}&date=${date}#staff`;
     case 'param':
-      return a.code ? `/reports/trend?plant=${plantId}&param=${a.code}` : undefined;
+      return a.code ? `/reports/trend?plant=${plantId}&params=${a.code}` : undefined;
     case 'logsheet':
       return `/plants/${plantId}/logsheet`;
     default:

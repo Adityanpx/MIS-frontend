@@ -90,7 +90,7 @@ export function ParamCardsGrid({ cards, plantId }: { cards: ParamCard[]; plantId
               card={c}
               onOpen={() =>
                 router.push(
-                  c.code === 'REVENUE' ? `/mis?plant=${plantId}` : `/reports/trend?plant=${plantId}&param=${c.code}`,
+                  c.code === 'REVENUE' ? `/mis?plant=${plantId}` : `/reports/trend?plant=${plantId}&params=${c.code}`,
                 )
               }
             />
@@ -120,7 +120,7 @@ export function ChemicalsCard({ cards, plantId }: { cards: ParamCard[]; plantId:
       <DataTable
         rows={cards}
         rowKey={(r) => r.code}
-        onRowClick={(r) => router.push(`/reports/trend?plant=${plantId}&param=${r.code}`)}
+        onRowClick={(r) => router.push(`/reports/trend?plant=${plantId}&params=${r.code}`)}
         columns={[
           {
             key: 'name',
@@ -263,7 +263,7 @@ export function DashboardCardsV11Grid({
             card={c}
             onOpen={() =>
               router.push(
-                c.code === 'REVENUE' ? `/mis?plant=${plantId}` : `/reports/trend?plant=${plantId}&param=${c.code}`,
+                c.code === 'REVENUE' ? `/mis?plant=${plantId}` : `/reports/trend?plant=${plantId}&params=${c.code}`,
               )
             }
           />

@@ -615,15 +615,6 @@ export interface ReportTable<R = Record<string, string | number | null>> {
   meta?: Record<string, unknown>;
 }
 
-export interface TrendRow {
-  date: string;
-  value: number | null;
-  std: number | null;
-  min: number | null;
-  max: number | null;
-  event: string;
-}
-
 export interface OverviewPlant {
   plantId: string;
   code: string;

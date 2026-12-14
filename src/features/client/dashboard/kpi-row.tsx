@@ -36,7 +36,7 @@ export function KpiRow({ cards, plantId }: { cards: ParamCard[]; plantId: string
               spark={c.chart.values}
               onClick={() =>
                 router.push(
-                  c.code === 'REVENUE' ? `/mis?plant=${plantId}` : `/reports/trend?plant=${plantId}&param=${c.code}`,
+                  c.code === 'REVENUE' ? `/mis?plant=${plantId}` : `/reports/trend?plant=${plantId}&params=${c.code}`,
                 )
               }
             />
