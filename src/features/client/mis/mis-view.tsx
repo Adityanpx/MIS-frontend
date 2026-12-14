@@ -66,14 +66,14 @@ const PERIOD_NAME: Record<MisPeriod, string> = {
   all: 'All periods',
 };
 const KIND_OPTIONS: Array<{ value: MisKind; label: string }> = [
-  { value: 'actual', label: 'Actual standard' },
+  { value: 'actual', label: 'Execution standard' },
   { value: 'bidding', label: 'Bidding standard' },
-  { value: 'both', label: 'Actual & Bidding' },
+  { value: 'both', label: 'Execution & Bidding' },
 ];
 const KIND_NAME: Record<MisKind, string> = {
-  actual: 'Actual standard',
+  actual: 'Execution standard',
   bidding: 'Bidding standard',
-  both: 'Actual & Bidding standards',
+  both: 'Execution & Bidding standards',
 };
 const MONTH_NAMES = [
   'January',

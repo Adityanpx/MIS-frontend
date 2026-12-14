@@ -29,9 +29,10 @@ export const HEALTH_META: Record<PlantHealth, { label: string; dot: string; ring
   inactive: { label: 'Not reporting', dot: 'bg-ink-300', ring: 'ring-ink-300/30' },
 };
 
+/** `actual` is the stored StandardKind; the label is always "Execution standard", never "Actual standard". */
 export const STANDARD_LABEL = {
   primary: 'Primary standard',
-  actual: 'Actual standard',
+  actual: 'Execution standard',
   bidding: 'Bidding standard',
 } as const;
 
