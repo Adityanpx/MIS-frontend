@@ -50,16 +50,16 @@ export function misHref(plantId?: string | null, date?: string | null): string {
   return `/mis${qs ? `?${qs}` : ''}`;
 }
 
-/** MIS report + Reports: company-level pages (every role, filtered to the user's own plants). */
+/**
+ * MIS report + Reports: company-level pages (every role, filtered to the user's own plants). Reports has
+ * no sidebar children: the report switcher tabs on the page itself already cover Monthly / Parameter
+ * Trends / Stock ledger / Cash book / Lab compliance / Logsheet submissions, so listing them again here
+ * only duplicated the same links.
+ */
 function reportingLinks(): NavLink[] {
   return [
     { label: 'MIS report', href: '/mis', icon: Table2 },
-    {
-      label: 'Reports',
-      href: '/reports',
-      icon: BarChart3,
-      children: REPORTS.map((r) => ({ label: r.label, href: `/reports/${r.slug}` })),
-    },
+    { label: 'Reports', href: '/reports', icon: BarChart3 },
   ];
 }
 
