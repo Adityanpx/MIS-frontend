@@ -25,7 +25,7 @@ import { can } from '@/lib/permissions';
 /** The 7 plant reports (PRD RPT-01…12). */
 export const REPORTS = [
   { slug: 'monthly', label: 'Monthly report' },
-  { slug: 'trend', label: 'Parameter trend' },
+  { slug: 'trend', label: 'Parameter Trends' },
   { slug: 'stock-ledger', label: 'Stock ledger' },
   { slug: 'cash-book', label: 'Cash book' },
   { slug: 'lab-compliance', label: 'Lab compliance' },

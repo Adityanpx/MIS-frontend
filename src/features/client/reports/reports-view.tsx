@@ -21,7 +21,7 @@ import { TrendChart } from '@/components/charts/trend-chart';
 import { StatCard } from '@/components/data/stat-card';
 import { PageHeader } from '@/components/shell/page-header';
 import { Card, CardHeader } from '@/components/ui/card';
-import { EmptyState, Skeleton } from '@/components/ui/misc';
+import { Checkbox, EmptyState, Skeleton } from '@/components/ui/misc';
 import { Select } from '@/components/ui/select';
 import { errorMessage } from '@/lib/api';
 import { fmtCompact, fmtDate, fmtDay, fmtMoney0, fmtNum } from '@/lib/format';
@@ -40,6 +40,7 @@ import {
   useStockItems,
   useUrlState,
   type Query,
+  type Row,
 } from './report-kit';
 
 type Slug = (typeof REPORTS)[number]['slug'];
@@ -77,7 +78,7 @@ function usePlantFilter() {
 const STANDARD_OPTIONS = [
   { value: 'primary', label: 'Primary standard' },
   { value: 'bidding', label: 'Bidding' },
-  { value: 'actual', label: 'Actual' },
+  { value: 'actual', label: 'Execution' },
 ];
 function useStandardState() {
   const { get, set } = useQueryState();
@@ -102,6 +103,7 @@ function Shell({
   slug,
   period,
   filters,
+  aboveFilters,
   query,
   ready = true,
   summary,
@@ -111,6 +113,8 @@ function Shell({
   /** The Period + date controls; first in the bar, as on the MIS report. */
   period: ReactNode;
   filters?: ReactNode;
+  /** A section rendered above the Filter Period bar, e.g. the trend report's Standards Category. */
+  aboveFilters?: ReactNode;
   query: Query;
   ready?: boolean;
   /** What the filters add up to, in one short line under the filter bar. */
@@ -146,6 +150,7 @@ function Shell({
           </Link>
         ))}
       </div>
+      {aboveFilters}
       {/*
         One filter bar, no "Showing" chip row under it: the controls already read back what is selected,
         so repeating them as chips only doubled the height of every report page.
@@ -267,76 +272,146 @@ function Monthly() {
 }
 
 // ---------------------------------------------------------------- RPT-07 trend
+const TREND_COLOURS = [C.brand, C.purple, C.teal, C.warning];
+
+interface TrendParamMeta {
+  code: string;
+  name: string;
+  unit: string;
+  standardPerDay: number | null;
+  averagePerDay: number | null;
+  minimumPerDay: number | null;
+  maximumPerDay: number | null;
+  limitExceedEvents: number;
+}
+
+/**
+ * v1.2: exactly one of Bidding / Execution standard is always in force (never "Actual" — that wording
+ * never appears) and never both at once; drawn as two checkboxes above the Filter Period bar rather than
+ * folded into it, per the client's change request for this report.
+ */
+function useStandardsCategory() {
+  const { get, set } = useQueryState();
+  const standard: 'bidding' | 'actual' = get('standard') === 'actual' ? 'actual' : 'bidding';
+  const section = (
+    <Card padded={false} className="filter-bar mb-4 p-4">
+      <p className="text-ink-900 mb-3 text-sm font-semibold">Standards Category</p>
+      <div className="flex flex-wrap gap-6">
+        <label className="text-ink-700 flex cursor-pointer items-center gap-2.5 text-[13px]">
+          <Checkbox checked={standard === 'bidding'} onCheckedChange={() => set({ standard: undefined })} aria-label="Bidding Standard" />
+          Bidding Standard
+        </label>
+        <label className="text-ink-700 flex cursor-pointer items-center gap-2.5 text-[13px]">
+          <Checkbox checked={standard === 'actual'} onCheckedChange={() => set({ standard: 'actual' })} aria-label="Execution Standard" />
+          Execution Standard
+        </label>
+      </div>
+    </Card>
+  );
+  return { standard, section };
+}
+
 function Trend() {
   const { get, set } = useUrlState();
   const period = useReportPeriod('range', 60);
   const opts = useParamOptions('any');
-  const stdFilter = useStandardState();
-  const param = get('param') ?? opts[0]?.value;
-  const query = { param, ...period.query, standard: stdFilter.param };
-  const q = useReport('trend', query, !!param);
-  const rows = q.data?.rows ?? [];
-  const vals = rows.map((r) => num(r.value)).filter((v): v is number => v !== null);
-  const avg = vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : null;
-  const events = rows.filter((r) => r.event === 'YES').length;
-  const std = num(rows.at(-1)?.std);
+  const category = useStandardsCategory();
+  const params = (get('params') ?? (opts[0] ? opts[0].value : ''))
+    .split(',')
+    .filter(Boolean)
+    .slice(0, 4);
+  const query = { params: params.join(','), ...period.query, standard: category.standard };
+  const q = useReport('trend', query, params.length > 0);
+  const rows: Row[] = q.data?.rows ?? [];
+  const metaParams = ((q.data?.meta ?? {}) as { params?: TrendParamMeta[] }).params ?? [];
   return (
     <Shell
       slug="trend"
       period={period.field}
       summary={period.summary}
       query={query}
+      aboveFilters={category.section}
       filters={
-        <>
-          <FilterField label="Parameter">
-            <Select
-              size="sm"
-              className="w-[250px]"
-              value={param}
-              onValueChange={(v) => set({ param: v })}
-              options={opts.map((o) => ({ value: o.value, label: o.label, hint: o.unit }))}
-            />
-          </FilterField>
-          {stdFilter.field}
-        </>
+        <FilterField label="Parameters">
+          <ParamPicker
+            options={opts}
+            value={params}
+            onChange={(next) => set({ params: next.join(',') || undefined })}
+            max={4}
+          />
+        </FilterField>
       }
     >
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-        <StatCard title="Average" value={avg} format={(v) => fmtNum(v, 2)} loading={!q.data} />
-        <StatCard
-          title="Latest standard"
-          value={std}
-          format={(v) => fmtNum(v, 2)}
-          loading={!q.data}
-          iconTone="purple"
-        />
-        <StatCard
-          title="Events"
-          value={events}
-          loading={!q.data}
-          iconTone={events ? 'danger' : 'success'}
-          caption="days outside the standard"
-        />
-      </div>
-      <Card>
-        <CardHeader title={q.data?.title ?? 'Trend'} subtitle={q.data?.subtitle} />
-        <TrendChart
-          data={rows}
-          xKey="date"
-          xFormat={(d) => fmtDay(String(d))}
-          height={300}
-          series={[
-            { key: 'value', label: 'Value', color: C.brand, fill: true },
-            { key: 'std', label: 'Standard', color: C.danger, dashed: true },
-            { key: 'min', label: 'Lower limit', color: C.teal, dashed: true },
-            { key: 'max', label: 'Upper limit', color: C.warning, dashed: true },
-          ]}
-        />
-      </Card>
-      {param ? (
-        <ReportTableCard table={q.data} loading={q.isFetching} error={q.error} />
+      {params.length === 0 ? (
+        <PickFirst text={opts.length ? 'Pick at least one parameter' : 'Loading parameters…'} />
       ) : (
-        <PickFirst text="Loading parameters…" />
+        <>
+          {(metaParams.length ? metaParams : params.map((code) => ({ code }) as Partial<TrendParamMeta>)).map((p) => (
+            <div key={p.code} className="space-y-3">
+              {metaParams.length > 1 && <p className="text-ink-900 text-sm font-semibold">{p.name}</p>}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 xl:grid-cols-5">
+                <StatCard
+                  title="Standard Per Day (MLD)"
+                  value={p.standardPerDay ?? null}
+                  format={(v) => fmtNum(v, 2)}
+                  loading={!q.data}
+                  iconTone="purple"
+                />
+                <StatCard
+                  title="Average Per Day (MLD)"
+                  value={p.averagePerDay ?? null}
+                  format={(v) => fmtNum(v, 2)}
+                  loading={!q.data}
+                />
+                <StatCard
+                  title="Minimum Per Day (MLD)"
+                  value={p.minimumPerDay ?? null}
+                  format={(v) => fmtNum(v, 2)}
+                  loading={!q.data}
+                  iconTone="success"
+                />
+                <StatCard
+                  title="Maximum Per Day (MLD)"
+                  value={p.maximumPerDay ?? null}
+                  format={(v) => fmtNum(v, 2)}
+                  loading={!q.data}
+                  iconTone="warning"
+                />
+                <StatCard
+                  title="Limit Exceed Events (Days)"
+                  value={p.limitExceedEvents ?? null}
+                  loading={!q.data}
+                  iconTone={p.limitExceedEvents ? 'danger' : 'success'}
+                  caption="days outside the standard"
+                />
+              </div>
+            </div>
+          ))}
+          <Card>
+            <CardHeader title={q.data?.title ?? 'Trend'} subtitle={q.data?.subtitle} />
+            <TrendChart
+              data={rows}
+              xKey="date"
+              xFormat={(d) => fmtDay(String(d))}
+              height={320}
+              series={metaParams.flatMap((p, i) => [
+                {
+                  key: `${p.code}_value`,
+                  label: `Actual ${p.name}`,
+                  color: TREND_COLOURS[i % TREND_COLOURS.length],
+                  fill: i === 0,
+                },
+                {
+                  key: `${p.code}_std`,
+                  label: `Standard ${p.name}`,
+                  color: TREND_COLOURS[i % TREND_COLOURS.length],
+                  dashed: true,
+                },
+              ])}
+            />
+          </Card>
+          <ReportTableCard table={q.data} loading={q.isFetching} error={q.error} />
+        </>
       )}
     </Shell>
   );
