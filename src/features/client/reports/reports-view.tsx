@@ -135,21 +135,37 @@ function Shell({
         crumbs={[{ label: 'Reports', href: reportHref(null, plant.id, type) }, { label: r.label }]}
         actions={<ExportButtons slug={slug} query={query} disabled={!ready} />}
       />
-      <div className="scrollbar-none -mx-4 mb-5 flex gap-2 overflow-x-auto px-4">
-        {REPORTS.map((x) => (
-          <Link
-            key={x.slug}
-            href={reportHref(x.slug, plant.id, type)}
-            className={cn(
-              'inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 text-[13px] font-medium transition-colors',
-              x.slug === slug
-                ? 'border-ink-900 bg-ink-900 text-white'
-                : 'border-line bg-surface text-ink-700 hover:border-ink-300',
-            )}
-          >
-            {x.label}
-          </Link>
-        ))}
+      <div className="scrollbar-none -mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4">
+        {REPORTS.map((x, i) => {
+          const active = x.slug === slug;
+          const Icon = META[x.slug].icon;
+          return (
+            <motion.div
+              key={x.slug}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, delay: i * 0.03 }}
+            >
+              <Link
+                href={reportHref(x.slug, plant.id, type)}
+                className={cn(
+                  'relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
+                  active ? 'text-white' : 'text-ink-600 hover:bg-canvas hover:text-ink-900',
+                )}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="report-tab-pill"
+                    className="bg-ink-900 absolute inset-0 rounded-full"
+                    transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+                  />
+                )}
+                <Icon className="relative size-[15px]" strokeWidth={1.85} />
+                <span className="relative">{x.label}</span>
+              </Link>
+            </motion.div>
+          );
+        })}
       </div>
       {aboveFilters}
       {/*
