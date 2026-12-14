@@ -42,6 +42,7 @@ import {
   type Query,
   type Row,
 } from './report-kit';
+import { TrendTable, type TrendParamMeta } from './trend-table';
 
 type Slug = (typeof REPORTS)[number]['slug'];
 const META: Record<Slug, { icon: LucideIcon; text: string }> = {
@@ -274,17 +275,6 @@ function Monthly() {
 // ---------------------------------------------------------------- RPT-07 trend
 const TREND_COLOURS = [C.brand, C.purple, C.teal, C.warning];
 
-interface TrendParamMeta {
-  code: string;
-  name: string;
-  unit: string;
-  standardPerDay: number | null;
-  averagePerDay: number | null;
-  minimumPerDay: number | null;
-  maximumPerDay: number | null;
-  limitExceedEvents: number;
-}
-
 /**
  * v1.2: exactly one of Bidding / Execution standard is always in force (never "Actual" — that wording
  * never appears) and never both at once; drawn as two checkboxes above the Filter Period bar rather than
@@ -388,7 +378,7 @@ function Trend() {
             </div>
           ))}
           <Card>
-            <CardHeader title={q.data?.title ?? 'Trend'} subtitle={q.data?.subtitle} />
+            <CardHeader title={q.data?.title ?? 'Trend'} subtitle="Actual against the standard, day by day" />
             <TrendChart
               data={rows}
               xKey="date"
@@ -410,7 +400,10 @@ function Trend() {
               ])}
             />
           </Card>
-          <ReportTableCard table={q.data} loading={q.isFetching} error={q.error} />
+          <Card>
+            <CardHeader title="Day by day" subtitle={q.data?.subtitle} />
+            <TrendTable rows={rows} footer={q.data?.footer} params={metaParams} loading={q.isFetching} error={q.error} />
+          </Card>
         </>
       )}
     </Shell>
