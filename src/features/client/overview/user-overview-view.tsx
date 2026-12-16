@@ -14,6 +14,7 @@ import { useQueryState } from '../company-filter';
 import { useOverview } from '../engine-queries';
 import { parseFilters, resolvePeriod } from './analytics';
 import { PlantDetailModal } from './plant-detail-modal';
+import { StatutoryComplianceSection } from './statutory-compliance';
 import {
   parseGroups,
   usePlantAnalytics,
@@ -318,6 +319,16 @@ export function UserOverviewView() {
               <div className={grid}>
                 <ExpenseCardView e={g.expenses} onOpen={() => open('expense', 'EXPENSE')} />
               </div>
+            </>
+          )}
+
+          {show('statutory') && data?.plant && (
+            <>
+              <GroupHead
+                title="Statutory Compliance"
+                text="Bank Guarantee, Insurance, CTO, CTE, Labour Licence and Factory Licence expiry tracking"
+              />
+              <StatutoryComplianceSection plantId={data.plant.plantId} />
             </>
           )}
         </div>
