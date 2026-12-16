@@ -42,7 +42,7 @@ import {
   type Query,
   type Row,
 } from './report-kit';
-import { TrendTable, type TrendParamMeta } from './trend-table';
+import type { TrendParamMeta } from './trend-table';
 
 type Slug = (typeof REPORTS)[number]['slug'];
 const META: Record<Slug, { icon: LucideIcon; text: string }> = {
@@ -416,10 +416,7 @@ function Trend() {
               ])}
             />
           </Card>
-          <Card>
-            <CardHeader title="Day by day" subtitle={q.data?.subtitle} />
-            <TrendTable rows={rows} footer={q.data?.footer} params={metaParams} loading={q.isFetching} error={q.error} />
-          </Card>
+          <ReportTableCard table={q.data} loading={q.isFetching} error={q.error} title="Day by day" />
         </>
       )}
     </Shell>
