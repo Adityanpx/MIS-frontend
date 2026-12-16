@@ -13,6 +13,7 @@ export const USER_GROUPS = [
   { id: 'staff', label: 'Staff Attendance' },
   { id: 'safety', label: 'Safety Items' },
   { id: 'expenses', label: 'Local Site Expenses' },
+  { id: 'statutory', label: 'Statutory Compliance' },
 ] as const;
 export type UserGroupId = (typeof USER_GROUPS)[number]['id'];
 
