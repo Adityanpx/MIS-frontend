@@ -26,6 +26,8 @@ export const qk = {
       ['c', 'plant', plantId, 'mis', date ?? 'latest', from ?? ''] as const,
     misDrill: (plantId: string, query: Record<string, string | undefined>) =>
       ['c', 'plant', plantId, 'mis-drill', query] as const,
+    compliance: (plantId: string) => ['c', 'plant', plantId, 'compliance'] as const,
+    complianceDocs: (plantId: string, recordId: string) => ['c', 'plant', plantId, 'compliance', recordId, 'docs'] as const,
     trend: (plantId: string, param: string, from: string, to: string) =>
       ['c', 'plant', plantId, 'trend', param, from, to] as const,
     layout: (plantId: string) => ['c', 'plant', plantId, 'layout'] as const,
