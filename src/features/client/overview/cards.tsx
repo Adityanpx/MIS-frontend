@@ -1,0 +1,105 @@
+'use client';
+
+// The overview's card design. Both the plant-operator page and the Client Admin page draw their cards from here.
+import type { ReactNode } from 'react';
+import { fmtNum } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import type { PlantStatCard } from './plant-analytics';
+
+const TITLE = 'text-brand-500 text-xl font-bold tracking-tight';
+export const grid = 'grid gap-3 sm:grid-cols-2 xl:grid-cols-4';
+
+export function GroupHead({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="mt-8 mb-3 px-1">
+      <h2 className={TITLE}>{title}</h2>
+      <p className="text-ink-500 mt-0.5 text-xs">{text}</p>
+    </div>
+  );
+}
+
+/** The big headline figure on a card. */
+export function Big({ value, unit }: { value: ReactNode; unit: string }) {
+  return (
+    <p className="mt-1 flex items-baseline gap-1">
+      <span className="text-brand-600 tabular text-3xl font-extrabold tracking-tight">{value}</span>
+      {unit && <span className="text-brand-600/70 text-sm font-semibold">({unit})</span>}
+    </p>
+  );
+}
+
+/** One labelled sub-figure box inside a card (Standard / Average / …). */
+export function StatBox({
+  label,
+  value,
+  unit,
+  wide,
+}: {
+  label: string;
+  value: ReactNode;
+  unit?: string;
+  wide?: boolean;
+}) {
+  return (
+    <div className={cn('bg-canvas rounded-lg px-2.5 py-1.5', wide && 'col-span-2')}>
+      <div className="text-ink-500 text-[10px] font-medium">{label}</div>
+      <div className="flex items-baseline justify-between gap-1">
+        <b className="text-ink-900 tabular min-w-0 truncate text-[13px]">{value}</b>
+        {unit && <span className="text-ink-400 shrink-0 text-[10px]">({unit})</span>}
+      </div>
+    </div>
+  );
+}
+
+export function LimitBox({ days }: { days: number }) {
+  const bad = days > 0;
+  return (
+    <div
+      className={cn(
+        'col-span-2 flex items-center justify-between rounded-lg px-2.5 py-2',
+        bad ? 'bg-danger-50' : 'bg-success-50',
+      )}
+    >
+      <span className={cn('text-[11px] font-medium', bad ? 'text-danger-700' : 'text-success-700')}>
+        Limit Reached / Exceeded
+      </span>
+      <b className={cn('tabular text-sm', bad ? 'text-danger-600' : 'text-success-700')}>{days} (days)</b>
+    </div>
+  );
+}
+
+/** Clickable card shell: opens the day-by-day detail popup. */
+export function ClickCard({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-card border-line bg-surface hover:border-brand-300 hover:shadow-card block w-full cursor-pointer border p-4 text-left transition-[border-color,box-shadow]"
+    >
+      <h3 className="text-ink-600 text-xs font-semibold">{title}</h3>
+      {children}
+    </button>
+  );
+}
+
+export function StatCardView({ c, onOpen }: { c: PlantStatCard; onOpen: () => void }) {
+  const d = c.decimals;
+  const u = c.unit === 'value' ? '' : c.unit;
+  const f = (v: number | null) => (v === null ? '—' : fmtNum(v, d));
+  return (
+    <ClickCard title={c.name} onClick={onOpen}>
+      <Big value={f(c.value)} unit={u} />
+      <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+        <StatBox label="Standard" value={f(c.standard)} unit={u} />
+        <StatBox label="Average" value={f(c.avg)} unit={u} />
+        <StatBox label="Minimum" value={f(c.min)} unit={u} />
+        <StatBox label="Maximum" value={f(c.max)} unit={u} />
+        <LimitBox days={c.exceedDays} />
+      </div>
+    </ClickCard>
+  );
+}
+
+export function Subtitle({ children }: { children: ReactNode }) {
+  return <h3 className="text-ink-700 mt-4 mb-2 px-1 text-sm font-bold first:mt-0">{children}</h3>;
+}

@@ -34,21 +34,25 @@ function downloadCsv(d: PlantDaily) {
   URL.revokeObjectURL(a.href);
 }
 
-/** A plant-user card's day-by-day detail: the table plus the Total/Average/Minimum/Maximum/Limit footer. */
-export function PlantDetailModal({
-  req,
+/** The day-by-day popup of a card: the table plus the Total/Average/Minimum/Maximum/Limit footer. */
+export function DetailModal({
+  open,
+  data: d,
+  loading,
+  error,
   onOpenChange,
 }: {
-  req: DailyReq | null;
+  open: boolean;
+  data: PlantDaily | null;
+  loading?: boolean;
+  error?: unknown;
   onOpenChange: (open: boolean) => void;
 }) {
-  const q = usePlantDaily(req);
-  const d = q.data ?? null;
   const footDecimals = d?.columns[0]?.decimals ?? 0;
 
   return (
     <Modal
-      open={req !== null}
+      open={open}
       onOpenChange={onOpenChange}
       size="xl"
       title={d?.title ?? 'Details'}
@@ -74,10 +78,10 @@ export function PlantDetailModal({
       }
     >
       <div className="max-h-[65vh] overflow-y-auto pr-1">
-        {q.isLoading ? (
+        {loading ? (
           <Skeleton className="rounded-card h-64" />
-        ) : q.isError ? (
-          <EmptyState icon={<Factory />} title="Could not load the details" description={errorMessage(q.error)} />
+        ) : error ? (
+          <EmptyState icon={<Factory />} title="Could not load the details" description={errorMessage(error)} />
         ) : !d || d.rows.length === 0 ? (
           <EmptyState
             icon={<Factory />}
@@ -134,5 +138,25 @@ export function PlantDetailModal({
         )}
       </div>
     </Modal>
+  );
+}
+
+/** A plant-user card's popup: one plant's days, fetched when the card is clicked. */
+export function PlantDetailModal({
+  req,
+  onOpenChange,
+}: {
+  req: DailyReq | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const q = usePlantDaily(req);
+  return (
+    <DetailModal
+      open={req !== null}
+      data={q.data ?? null}
+      loading={q.isLoading}
+      error={q.isError ? q.error : null}
+      onOpenChange={onOpenChange}
+    />
   );
 }

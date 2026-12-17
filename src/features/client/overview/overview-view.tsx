@@ -16,7 +16,8 @@ import { useOverview } from '../engine-queries';
 import type { ActionItem, BillingCard, OverviewPlant } from '../engine-types';
 import { parseFilters, resolvePeriod, totalsOf, useAnalytics } from './analytics';
 import { OverviewFilterBar } from './filters';
-import { PeriodTotals, PlantStatus, QualityOverview, SummaryTable } from './sections';
+import { PortfolioSections } from './portfolio-sections';
+import { PlantStatus, SummaryTable } from './sections';
 
 function greeting(): string {
   const h = Number(
@@ -180,7 +181,8 @@ function BillingCardView({ billing }: { billing: BillingCard }) {
 
 /**
  * Company home: the portfolio overview. Reporting period + plant selection + dashboard sections decide the period
- * totals, the water quality, the plant cards and the summary table; every card opens its plant-by-plant daily report.
+ * totals, the water quality, the plant cards and the summary table. Total and quality cards open a day-by-day popup;
+ * plant cards open the plant report.
  * The day's logsheet status, billing and action queue stay below.
  */
 export function OverviewView() {
@@ -281,8 +283,7 @@ export function OverviewView() {
         </Card>
       ) : (
         <div className={cn('transition-opacity duration-300', a.isPlaceholderData && 'opacity-60')}>
-          <PeriodTotals f={f} totals={totals} context={context} open={open} />
-          <QualityOverview f={f} totals={totals} context={context} open={open} />
+          <PortfolioSections f={f} plants={selected} from={period.from} to={period.to} dates={period.dates} />
           <PlantStatus f={f} plants={selected} meta={meta} context={context} open={open} />
           <SummaryTable f={f} plants={selected} totals={totals} meta={meta} />
         </div>

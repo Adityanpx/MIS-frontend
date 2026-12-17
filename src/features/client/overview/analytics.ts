@@ -164,6 +164,7 @@ export interface ChemStat {
   consumed: number;
   received: number;
   balance: number | null;
+  standard?: number | null;
 }
 export interface PlantAnalytics {
   plantId: string;
@@ -173,10 +174,12 @@ export interface PlantAnalytics {
   capacityMld: number;
   city: string | null;
   hasData: boolean;
-  treated?: { total: number; dataDays: number; avgPerDay: number | null };
+  treated?: { total: number; dataDays: number; avgPerDay: number | null; standard?: number | null };
   capacityUsedPct?: number | null;
   power?: { total: number; eb: number; dg: number; bge: number };
   powerKwhPerM3?: number | null;
+  ebStat?: { standard: number | null } | null;
+  bgeStat?: { standard: number | null } | null;
   chemicals?: ChemStat[];
   inlet?: QualityStat[];
   outlet?: QualityStat[];
