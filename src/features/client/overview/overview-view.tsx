@@ -18,6 +18,9 @@ import { parseFilters, resolvePeriod, totalsOf, useAnalytics } from './analytics
 import { OverviewFilterBar } from './filters';
 import { PortfolioSections } from './portfolio-sections';
 import { PlantStatus, SummaryTable } from './sections';
+import { BillingSummarySection } from '../om-billing/billing-summary';
+import { useOmSummary } from '../om-billing/hooks';
+import { GroupHead } from './cards';
 
 function greeting(): string {
   const h = Number(
@@ -193,6 +196,8 @@ export function OverviewView() {
   const f = useMemo(() => parseFilters(get), [get]);
   const period = useMemo(() => resolvePeriod(f.period), [f.period]);
   const a = useAnalytics(period.from, period.to);
+  const omQuery = useMemo(() => ({ from: period.from, to: period.to }), [period.from, period.to]);
+  const omSummary = useOmSummary(omQuery);
 
   const meta = useMemo(() => new Map((o?.plants ?? []).map((p) => [p.plantId, p])), [o]);
   const options = useMemo(
@@ -286,6 +291,16 @@ export function OverviewView() {
           <PortfolioSections f={f} plants={selected} from={period.from} to={period.to} dates={period.dates} />
           <PlantStatus f={f} plants={selected} meta={meta} context={context} open={open} />
           <SummaryTable f={f} plants={selected} totals={totals} meta={meta} />
+
+          <GroupHead
+            title="Billing & Payment"
+            text="O&M contract billing summary, aging and balance tracking"
+          />
+          <BillingSummarySection
+            summary={omSummary.data}
+            loading={omSummary.isLoading}
+            showPlantBreakdown
+          />
         </div>
       )}
 

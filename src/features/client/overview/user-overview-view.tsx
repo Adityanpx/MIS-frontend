@@ -16,6 +16,8 @@ import { parseFilters, resolvePeriod } from './analytics';
 import { Big, ClickCard, grid, GroupHead, StatBox, StatCardView, Subtitle } from './cards';
 import { PlantDetailModal } from './plant-detail-modal';
 import { StatutoryComplianceSection } from './statutory-compliance';
+import { BillingSummarySection } from '../om-billing/billing-summary';
+import { useOmSummary } from '../om-billing/hooks';
 import {
   parseGroups,
   usePlantAnalytics,
@@ -94,6 +96,12 @@ export function UserOverviewView() {
   const period = useMemo(() => resolvePeriod(f.period), [f.period]);
   const plantId = f.plant === 'all' ? undefined : f.plant;
   const q = usePlantAnalytics(period.from, period.to, plantId);
+  const omQuery = useMemo(() => ({
+    plantId: plantId ?? undefined,
+    from: period.from,
+    to: period.to,
+  }), [plantId, period.from, period.to]);
+  const omSummary = useOmSummary(omQuery);
 
   const data = q.data;
   const g = data?.groups;
@@ -241,6 +249,19 @@ export function UserOverviewView() {
                 text="Bank Guarantee, Insurance, CTO, CTE, Labour Licence and Factory Licence expiry tracking"
               />
               <StatutoryComplianceSection plantId={data.plant.plantId} />
+            </>
+          )}
+
+          {show('billing') && (
+            <>
+              <GroupHead
+                title="Billing & Payment"
+                text="O&M contract billing summary, aging and balance tracking"
+              />
+              <BillingSummarySection
+                summary={omSummary.data}
+                loading={omSummary.isLoading}
+              />
             </>
           )}
         </div>
