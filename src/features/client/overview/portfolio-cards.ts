@@ -7,9 +7,17 @@
 import type { OverviewDaily, PlantAnalytics, QualityStat } from './analytics';
 import type { PlantDaily, PlantDailyFoot, PlantStatCard } from './plant-analytics';
 
+export interface PlantSection {
+  plantId: string;
+  name: string;
+  type: string;
+  detail: PlantDaily;
+}
+
 export interface PortfolioCard {
   card: PlantStatCard;
   detail: PlantDaily;
+  plantSections: PlantSection[];
 }
 
 type DailyPlant = OverviewDaily['plants'][number];
@@ -126,6 +134,44 @@ function sumCard(o: {
         ]
       : [num('value', `Actual Value (${u})`), num('cumulative', `Cumulative Value (${u})`)];
 
+  const plantSections: PlantSection[] = per.map((x, idx) => {
+    const pDates = [...x.days.keys()].sort();
+    const pVals = pDates.map((d) => x.days.get(d) ?? null);
+    const pPresent = present(pVals);
+    const pStd = o.standardOf(x.p.plantId) ?? null;
+    const pExceed = pStd === null ? 0 : pPresent.filter((v) => v > pStd).length;
+    let pRunning = 0;
+    const pRows = pDates.map((date) => {
+      const v = x.days.get(date) ?? null;
+      if (v !== null) pRunning += v;
+      const row: Record<string, string | number | null> = { date, value: v, cumulative: v === null ? null : pRunning };
+      if (o.chemical) {
+        row.received = received[idx]?.get(date) ?? null;
+        row.balance = balance[idx]?.get(date) ?? null;
+      }
+      return row;
+    });
+    const pCols = o.chemical
+      ? [num('value', `Consumed (${u})`), num('cumulative', `Cumulative (${u})`), num('received', `Received (${u})`), num('balance', `Balance (${u})`)]
+      : [num('value', `Actual Value (${u})`), num('cumulative', `Cumulative Value (${u})`)];
+    return {
+      plantId: x.p.plantId,
+      name: x.p.name,
+      type: x.p.type,
+      detail: {
+        code: o.code, kind: (o.chemical ? 'chemical' : 'key') as PlantDaily['kind'], title: `${o.name} · ${x.p.name}`, unit: u,
+        columns: pCols, rows: pRows,
+        footer: [
+          foot(o.chemical ? 'Total Consumed' : 'Total', sum(pPresent), u),
+          foot('Average', mean(pPresent), u), foot('Minimum', low(pPresent), u), foot('Maximum', high(pPresent), u),
+          ...(o.chemical ? [foot('Total Received', sum([...(received[idx]?.values() ?? [])]), u)] : []),
+          limitFoot(pExceed),
+        ],
+        dataDays: pPresent.length,
+      },
+    };
+  });
+
   return {
     card,
     detail: {
@@ -145,6 +191,7 @@ function sumCard(o: {
       ],
       dataDays: vals.length,
     },
+    plantSections,
   };
 }
 
@@ -205,6 +252,27 @@ function qualityCards(side: 'inlet' | 'outlet', plants: DailyPlant[], stats: Pla
         ]
       : [{ key: 'value', header: `Value${suffix}`, decimals }];
 
+    const plantSections: PlantSection[] = per.map((x) => {
+      const pDates = [...x.days.keys()].sort();
+      const pVals = present(pDates.map((d) => x.days.get(d) ?? null));
+      const pStd = limitValue(own.find((_q) => stats.find((s) => s.plantId === x.p.plantId)?.[side]?.some((sq) => sq.code === meta.code))?.limit ?? null);
+      const pExceed = pStd === null ? 0 : pVals.filter((v) => pStd !== null && v > pStd).length;
+      const pRows = pDates.map((date) => ({ date, value: x.days.get(date) ?? null }));
+      return {
+        plantId: x.p.plantId, name: x.p.name, type: x.p.type,
+        detail: {
+          code: meta.code, kind: 'quality' as PlantDaily['kind'], title: `${meta.name} · ${x.p.name}`, unit,
+          columns: [{ key: 'value', header: `Value${suffix}`, decimals }],
+          rows: pRows,
+          footer: [
+            foot('Average', mean(pVals), unit), foot('Minimum', low(pVals), unit), foot('Maximum', high(pVals), unit),
+            limitFoot(pExceed),
+          ],
+          dataDays: pVals.length,
+        },
+      };
+    });
+
     return {
       card,
       detail: {
@@ -222,6 +290,7 @@ function qualityCards(side: 'inlet' | 'outlet', plants: DailyPlant[], stats: Pla
         ],
         dataDays: rows.filter((r) => r.value !== null).length,
       },
+      plantSections,
     };
   });
 }

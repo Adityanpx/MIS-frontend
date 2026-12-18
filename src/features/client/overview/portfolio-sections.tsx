@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { useDaily, type OverviewFilters, type PlantAnalytics } from './analytics';
 import { grid, GroupHead, StatCardView, Subtitle } from './cards';
 import { DetailModal } from './plant-detail-modal';
-import { portfolioCards, type PortfolioCard } from './portfolio-cards';
+import { portfolioCards, type PlantSection, type PortfolioCard } from './portfolio-cards';
 
 const KINDS = ['treated', 'power', 'biogas', 'chemical', 'inlet', 'outlet'];
 
@@ -29,7 +29,7 @@ export function PortfolioSections({
 }) {
   const q = useDaily({ from, to, kinds: KINDS });
   const cards = useMemo(() => (q.data ? portfolioCards(q.data, plants) : null), [q.data, plants]);
-  const [detail, setDetail] = useState<PortfolioCard['detail'] | null>(null);
+  const [detail, setDetail] = useState<{ data: PortfolioCard['detail']; sections: PlantSection[] } | null>(null);
   const has = (s: string) => f.sections.includes(s as never);
 
   if (!f.sections.length) return null;
@@ -46,7 +46,7 @@ export function PortfolioSections({
       <Skeleton className="rounded-card mt-6 h-64" />
     );
 
-  const view = (c: PortfolioCard) => <StatCardView key={c.card.code} c={c.card} onOpen={() => setDetail(c.detail)} />;
+  const view = (c: PortfolioCard) => <StatCardView key={c.card.code} c={c.card} onOpen={() => setDetail({ data: c.detail, sections: c.plantSections })} />;
   const totals = [has('treated') && cards.treated, has('power') && cards.power, has('biogas') && cards.biogas].filter(
     (c): c is PortfolioCard => !!c,
   );
@@ -89,7 +89,7 @@ export function PortfolioSections({
         </>
       )}
 
-      <DetailModal open={detail !== null} data={detail} onOpenChange={(o) => !o && setDetail(null)} />
+      <DetailModal open={detail !== null} data={detail?.data ?? null} plantSections={detail?.sections} onOpenChange={(o) => !o && setDetail(null)} />
     </div>
   );
 }

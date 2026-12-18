@@ -2,7 +2,7 @@
 
 import { AlertTriangle, CreditCard, Factory } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -14,10 +14,9 @@ import { cn } from '@/lib/utils';
 import { useQueryState } from '../company-filter';
 import { useOverview } from '../engine-queries';
 import type { ActionItem, BillingCard, OverviewPlant } from '../engine-types';
-import { parseFilters, resolvePeriod, totalsOf, useAnalytics } from './analytics';
+import { parseFilters, resolvePeriod, useAnalytics } from './analytics';
 import { OverviewFilterBar } from './filters';
 import { PortfolioSections } from './portfolio-sections';
-import { PlantStatus, SummaryTable } from './sections';
 import { BillingSummarySection } from '../om-billing/billing-summary';
 import { useOmSummary } from '../om-billing/hooks';
 import { GroupHead } from './cards';
@@ -191,7 +190,7 @@ function BillingCardView({ billing }: { billing: BillingCard }) {
 export function OverviewView() {
   const { profile } = useClientAuth();
   const q = useOverview();
-  const { get, set, sp } = useQueryState();
+  const { get, set } = useQueryState();
   const o = q.data;
   const f = useMemo(() => parseFilters(get), [get]);
   const period = useMemo(() => resolvePeriod(f.period), [f.period]);
@@ -199,7 +198,6 @@ export function OverviewView() {
   const omQuery = useMemo(() => ({ from: period.from, to: period.to }), [period.from, period.to]);
   const omSummary = useOmSummary(omQuery);
 
-  const meta = useMemo(() => new Map((o?.plants ?? []).map((p) => [p.plantId, p])), [o]);
   const options = useMemo(
     () =>
       (o?.plants ?? [])
@@ -218,20 +216,6 @@ export function OverviewView() {
       ),
     [a.data, f.type, f.plant],
   );
-  const totals = useMemo(() => totalsOf(selected), [selected]);
-  const context = `Selected period · ${period.dates}`;
-
-  /** Link of a card's report: the same filters plus what was clicked. */
-  const open = useCallback(
-    (kind: string, extra: Record<string, string> = {}) => {
-      const next = new URLSearchParams(sp.toString());
-      next.set('kind', kind);
-      for (const [k, v] of Object.entries(extra)) next.set(k, v);
-      return `/overview/detail?${next.toString()}`;
-    },
-    [sp],
-  );
-
   const first = profile?.user.name.split(' ')[0] ?? '';
 
   return (
@@ -289,8 +273,6 @@ export function OverviewView() {
       ) : (
         <div className={cn('transition-opacity duration-300', a.isPlaceholderData && 'opacity-60')}>
           <PortfolioSections f={f} plants={selected} from={period.from} to={period.to} dates={period.dates} />
-          <PlantStatus f={f} plants={selected} meta={meta} context={context} open={open} />
-          <SummaryTable f={f} plants={selected} totals={totals} meta={meta} />
 
           {f.sections.includes('billing') && (
             <>
