@@ -166,13 +166,24 @@ function SummarySkeleton() {
 export function BillingSummarySection({
   summary,
   loading,
+  error,
   showPlantBreakdown,
 }: {
   summary: OmSummary | undefined;
   loading?: boolean;
+  error?: boolean;
   showPlantBreakdown?: boolean;
 }) {
-  if (loading || !summary) return <SummarySkeleton />;
+  if (loading) return <SummarySkeleton />;
+  if (!summary) {
+    return (
+      <Card className="py-10 text-center">
+        <p className="text-ink-400 text-sm">
+          {error ? 'Could not load billing data.' : 'No billing data yet. Create a bill to get started.'}
+        </p>
+      </Card>
+    );
+  }
   const { aging, selectedPeriod: sp, upToDate: utd } = summary;
 
   return (

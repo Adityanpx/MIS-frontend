@@ -9,7 +9,7 @@ import { qk } from '@/lib/query/keys';
 
 /* ------------------------------------------------------------------ filters (all of them live in the URL) */
 export type PeriodKind = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
-export type SectionId = 'treated' | 'power' | 'biogas' | 'chemicals' | 'inlet' | 'outlet';
+export type SectionId = 'treated' | 'power' | 'biogas' | 'chemicals' | 'inlet' | 'outlet' | 'billing';
 
 export const PERIOD_KINDS: Array<{ value: PeriodKind; label: string }> = [
   { value: 'daily', label: 'Daily' },
@@ -25,6 +25,7 @@ export const SECTIONS: Array<{ id: SectionId; label: string }> = [
   { id: 'chemicals', label: 'Total Chemical Quantities Consumed' },
   { id: 'inlet', label: 'Inlet Quality Parameters' },
   { id: 'outlet', label: 'Outlet Quality Parameters' },
+  { id: 'billing', label: 'Billing & Payment' },
 ];
 export const MONTH_NAMES = [
   'January',

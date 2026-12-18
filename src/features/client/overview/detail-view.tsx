@@ -31,6 +31,7 @@ const KIND_OF: Record<SectionId, string> = {
   chemicals: 'chemical',
   inlet: 'inlet',
   outlet: 'outlet',
+  billing: 'billing',
 };
 
 const cell = (v: string | number | null | undefined, decimals: number) =>

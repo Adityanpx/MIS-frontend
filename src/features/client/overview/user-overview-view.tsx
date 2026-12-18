@@ -261,6 +261,7 @@ export function UserOverviewView() {
               <BillingSummarySection
                 summary={omSummary.data}
                 loading={omSummary.isLoading}
+                error={omSummary.isError}
               />
             </>
           )}

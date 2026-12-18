@@ -292,15 +292,20 @@ export function OverviewView() {
           <PlantStatus f={f} plants={selected} meta={meta} context={context} open={open} />
           <SummaryTable f={f} plants={selected} totals={totals} meta={meta} />
 
-          <GroupHead
-            title="Billing & Payment"
-            text="O&M contract billing summary, aging and balance tracking"
-          />
-          <BillingSummarySection
-            summary={omSummary.data}
-            loading={omSummary.isLoading}
-            showPlantBreakdown
-          />
+          {f.sections.includes('billing') && (
+            <>
+              <GroupHead
+                title="Billing & Payment"
+                text="O&M contract billing summary, aging and balance tracking"
+              />
+              <BillingSummarySection
+                summary={omSummary.data}
+                loading={omSummary.isLoading}
+                error={omSummary.isError}
+                showPlantBreakdown
+              />
+            </>
+          )}
         </div>
       )}
 
