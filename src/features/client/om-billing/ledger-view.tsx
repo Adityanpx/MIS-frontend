@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { useOmLedger } from './hooks';
 import type { OmLedgerRow } from './types';
 
-export function OmLedgerView() {
+export function OmLedgerView({ headless }: { headless?: boolean } = {}) {
   const { profile } = useClientAuth();
   const isCA = !!profile?.user.isClientAdmin;
   const plants = profile?.plants.filter((p) => p.setupStatus !== 'closed') ?? [];
@@ -55,7 +55,7 @@ export function OmLedgerView() {
 
   return (
     <>
-      <PageHeader title="O&M Ledger" />
+      {!headless && <PageHeader title="O&M Ledger" />}
 
       <FadeUp className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">

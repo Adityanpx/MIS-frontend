@@ -1,6 +1,5 @@
 import {
   BarChart3,
-  BookOpen,
   Building2,
   ClipboardList,
   Download,
@@ -12,7 +11,6 @@ import {
   IndianRupee,
   LayoutGrid,
   LogOut,
-  Receipt,
   Settings,
   SlidersHorizontal,
   Table2,
@@ -127,16 +125,8 @@ export function clientNav(
     sections[0]!.items.push({ label: 'Portfolio', href: '/company/portfolio', icon: Factory });
   }
   sections[0]!.items.push(...reportingLinks());
-
-  // O&M Billing & Payment: visible to everyone (Plant Managers and Client Admins)
-  sections.push({
-    title: 'Billing & Payment',
-    items: [
-      { label: 'Bills', href: '/om-billing/bills', icon: Receipt },
-      { label: 'Payments', href: '/om-billing/payments', icon: IndianRupee },
-      { label: 'Ledger', href: '/om-billing/ledger', icon: BookOpen },
-    ],
-  });
+  // O&M Billing & Payment: single item, visible to everyone
+  sections[0]!.items.push({ label: 'Billing & Payment', href: '/om-billing', icon: IndianRupee });
 
   if (plant) sections.push({ title: 'Plant', items: plantLinks(plant) });
 
@@ -241,9 +231,7 @@ export function clientCommands(profile: ClientProfile, onLogout: () => void): Co
   }
   // O&M Billing (all roles)
   items.push(
-    { id: 'om-bills', group: 'Billing & Payment', label: 'O&M Bills', icon: Receipt, href: '/om-billing/bills', keywords: ['bill', 'om', 'billing'] },
-    { id: 'om-payments', group: 'Billing & Payment', label: 'O&M Payments', icon: IndianRupee, href: '/om-billing/payments', keywords: ['payment', 'om'] },
-    { id: 'om-ledger', group: 'Billing & Payment', label: 'O&M Ledger', icon: BookOpen, href: '/om-billing/ledger', keywords: ['ledger', 'passbook'] },
+    { id: 'om-billing', group: 'Go to', label: 'Billing & Payment', icon: IndianRupee, href: '/om-billing', keywords: ['bill', 'om', 'billing', 'payment', 'ledger'] },
   );
 
   items.push(

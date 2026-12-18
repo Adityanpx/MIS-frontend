@@ -85,7 +85,7 @@ function PeriodCard({ title, rows, linkText }: {
       </div>
       {linkText && (
         <Link
-          href="/om-billing/ledger"
+          href="/om-billing"
           className="text-brand-500 hover:text-brand-600 mt-3 inline-flex items-center gap-1 text-xs font-medium"
         >
           {linkText} <ArrowRight className="size-3.5" />

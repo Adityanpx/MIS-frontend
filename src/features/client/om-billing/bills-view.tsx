@@ -15,7 +15,7 @@ import { BillForm } from './bill-form';
 import { useCreateOmBill, useOmBills, usePatchOmBill } from './hooks';
 import type { OmBill } from './types';
 
-export function OmBillsView() {
+export function OmBillsView({ headless }: { headless?: boolean } = {}) {
   const { profile } = useClientAuth();
   const isCA = !!profile?.user.isClientAdmin;
   const plants = profile?.plants.filter((p) => p.setupStatus !== 'closed') ?? [];
@@ -65,7 +65,7 @@ export function OmBillsView() {
 
   return (
     <>
-      <PageHeader title="O&M Bills" />
+      {!headless && <PageHeader title="O&M Bills" />}
 
       <FadeUp className="space-y-4">
         {/* Filter + action bar */}

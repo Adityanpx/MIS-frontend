@@ -15,7 +15,7 @@ import { PaymentForm } from './payment-form';
 import { useCreateOmPayment, useOmPayments, usePatchOmPayment } from './hooks';
 import type { OmPayment } from './types';
 
-export function OmPaymentsView() {
+export function OmPaymentsView({ headless }: { headless?: boolean } = {}) {
   const { profile } = useClientAuth();
   const isCA = !!profile?.user.isClientAdmin;
   const plants = profile?.plants.filter((p) => p.setupStatus !== 'closed') ?? [];
@@ -57,7 +57,7 @@ export function OmPaymentsView() {
 
   return (
     <>
-      <PageHeader title="O&M Payments" />
+      {!headless && <PageHeader title="O&M Payments" />}
 
       <FadeUp className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
