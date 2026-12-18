@@ -303,6 +303,7 @@ export function OverviewView() {
                 loading={omSummary.isLoading}
                 error={omSummary.isError}
                 showPlantBreakdown
+                query={omQuery}
               />
             </>
           )}

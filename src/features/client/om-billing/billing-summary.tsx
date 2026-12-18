@@ -1,7 +1,7 @@
 'use client';
 
+import { useState } from 'react';
 import { AlertTriangle, ArrowRight, Clock, FileText, IndianRupee, TrendingDown } from 'lucide-react';
-import Link from 'next/link';
 import { motion } from 'motion/react';
 import { CountUp } from '@/components/motion/count-up';
 import { FadeUp, Stagger, StaggerItem } from '@/components/motion/primitives';
@@ -11,18 +11,19 @@ import { Skeleton } from '@/components/ui/misc';
 import { fmtMoney0 } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { OmSummary } from './types';
+import { BillingDetailModal, type AgingBucket, type DetailMode } from './billing-detail-modal';
 
 /* ------------------------------------------------------------------ aging block */
 
 const BLOCK_CFG = [
-  { key: 'due', label: 'Total Due', icon: IndianRupee, tone: 'danger' as const, gradient: 'stat-red' },
-  { key: 'notDue', label: 'Not Yet Due', icon: Clock, tone: 'brand' as const, gradient: 'stat-blue' },
-  { key: 'notSubmitted', label: 'Not Submitted', icon: FileText, tone: 'warning' as const, gradient: 'stat-orange' },
-  { key: 'overdue_0_90', label: '0–90 Days', icon: AlertTriangle, tone: 'warning' as const, gradient: 'stat-orange' },
-  { key: 'overdue_91_180', label: '91–180 Days', icon: AlertTriangle, tone: 'warning' as const, gradient: 'stat-orange' },
-  { key: 'overdue_181_270', label: '181–270 Days', icon: AlertTriangle, tone: 'danger' as const, gradient: 'stat-red' },
-  { key: 'overdue_271_365', label: '271–365 Days', icon: AlertTriangle, tone: 'danger' as const, gradient: 'stat-red' },
-  { key: 'overdue_beyond_365', label: 'Beyond 365 Days', icon: TrendingDown, tone: 'danger' as const, gradient: 'stat-red' },
+  { key: 'due' as AgingBucket, label: 'Total Due', icon: IndianRupee, tone: 'danger' as const, gradient: 'stat-red' },
+  { key: 'notDue' as AgingBucket, label: 'Not Yet Due', icon: Clock, tone: 'brand' as const, gradient: 'stat-blue' },
+  { key: 'notSubmitted' as AgingBucket, label: 'Not Submitted', icon: FileText, tone: 'warning' as const, gradient: 'stat-orange' },
+  { key: 'overdue_0_90' as AgingBucket, label: '0–90 Days', icon: AlertTriangle, tone: 'warning' as const, gradient: 'stat-orange' },
+  { key: 'overdue_91_180' as AgingBucket, label: '91–180 Days', icon: AlertTriangle, tone: 'warning' as const, gradient: 'stat-orange' },
+  { key: 'overdue_181_270' as AgingBucket, label: '181–270 Days', icon: AlertTriangle, tone: 'danger' as const, gradient: 'stat-red' },
+  { key: 'overdue_271_365' as AgingBucket, label: '271–365 Days', icon: AlertTriangle, tone: 'danger' as const, gradient: 'stat-red' },
+  { key: 'overdue_beyond_365' as AgingBucket, label: 'Beyond 365 Days', icon: TrendingDown, tone: 'danger' as const, gradient: 'stat-red' },
 ] as const;
 
 const TONE_COLORS = {
@@ -33,12 +34,22 @@ const TONE_COLORS = {
   purple: { icon: 'text-purple-500', border: 'hover:border-purple-300' },
 } as const;
 
-function AgingBlock({ label, icon: Icon, tone, gradient, value }: {
-  label: string; icon: typeof IndianRupee; tone: keyof typeof TONE_COLORS; gradient: string; value: number;
+function AgingBlock({ label, icon: Icon, tone, gradient, value, onClick }: {
+  label: string; icon: typeof IndianRupee; tone: keyof typeof TONE_COLORS; gradient: string; value: number; onClick?: () => void;
 }) {
   const c = TONE_COLORS[tone];
   return (
-    <Card className={cn('relative overflow-hidden p-4 transition-[border-color,box-shadow] duration-200', c.border)}>
+    <Card
+      className={cn(
+        'relative overflow-hidden p-4 transition-[border-color,box-shadow] duration-200',
+        c.border,
+        onClick && 'cursor-pointer active:scale-[0.98]',
+      )}
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}
+    >
       <div className={cn('pointer-events-none absolute inset-0', gradient)} />
       <div className="relative">
         <div className="flex items-center justify-between gap-2">
@@ -57,10 +68,11 @@ function AgingBlock({ label, icon: Icon, tone, gradient, value }: {
 
 /* ------------------------------------------------------------------ period card */
 
-function PeriodCard({ title, rows, linkText }: {
+function PeriodCard({ title, rows, linkText, onLinkClick }: {
   title: string;
   rows: Array<{ label: string; value: number; bold?: boolean; tone?: 'success' | 'danger' | 'warning' }>;
   linkText?: string;
+  onLinkClick?: () => void;
 }) {
   return (
     <Card className="p-5">
@@ -84,12 +96,13 @@ function PeriodCard({ title, rows, linkText }: {
         ))}
       </div>
       {linkText && (
-        <Link
-          href="/om-billing"
+        <button
+          type="button"
+          onClick={onLinkClick}
           className="text-brand-500 hover:text-brand-600 mt-3 inline-flex items-center gap-1 text-xs font-medium"
         >
           {linkText} <ArrowRight className="size-3.5" />
-        </Link>
+        </button>
       )}
     </Card>
   );
@@ -168,12 +181,16 @@ export function BillingSummarySection({
   loading,
   error,
   showPlantBreakdown,
+  query,
 }: {
   summary: OmSummary | undefined;
   loading?: boolean;
   error?: boolean;
   showPlantBreakdown?: boolean;
+  query?: { plantId?: string; from?: string; to?: string };
 }) {
+  const [detailMode, setDetailMode] = useState<DetailMode>(null);
+
   if (loading) return <SummarySkeleton />;
   if (!summary) {
     return (
@@ -198,6 +215,7 @@ export function BillingSummarySection({
               tone={b.tone}
               gradient={b.gradient}
               value={aging[b.key]}
+              onClick={() => setDetailMode({ kind: 'aging', bucket: b.key })}
             />
           </StaggerItem>
         ))}
@@ -209,6 +227,7 @@ export function BillingSummarySection({
           <PeriodCard
             title="Selected Period"
             linkText="View full ledger"
+            onLinkClick={() => setDetailMode({ kind: 'ledger' })}
             rows={[
               { label: 'Opening Balance', value: sp.openingBalance },
               { label: '+ Billed (after penalty)', value: sp.billed, tone: 'warning' },
@@ -219,6 +238,7 @@ export function BillingSummarySection({
           <PeriodCard
             title="Up-to-date"
             linkText="View full ledger"
+            onLinkClick={() => setDetailMode({ kind: 'ledger' })}
             rows={[
               { label: 'Total Billed', value: utd.totalBilled },
               { label: '− Penalty', value: utd.totalPenalty, tone: 'danger' },
@@ -238,6 +258,13 @@ export function BillingSummarySection({
           <PlantBreakdownTable plants={summary.plantBreakdown} />
         </FadeUp>
       )}
+
+      {/* Detail modal */}
+      <BillingDetailModal
+        mode={detailMode}
+        onClose={() => setDetailMode(null)}
+        query={query ?? {}}
+      />
     </div>
   );
 }

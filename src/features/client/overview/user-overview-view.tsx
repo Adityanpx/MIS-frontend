@@ -262,6 +262,7 @@ export function UserOverviewView() {
                 summary={omSummary.data}
                 loading={omSummary.isLoading}
                 error={omSummary.isError}
+                query={omQuery}
               />
             </>
           )}
