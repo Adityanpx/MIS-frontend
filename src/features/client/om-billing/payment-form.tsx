@@ -11,10 +11,10 @@ import { Spinner } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
 import type { PaymentInput } from './hooks';
-import type { OmPayment } from './types';
+import type { OmPaymentFields } from './types';
 
 interface PaymentFormProps {
-  editing?: OmPayment | null;
+  editing?: OmPaymentFields | null;
   onSuccess: () => void;
   onCancel: () => void;
   createMutation: { mutateAsync: (body: PaymentInput) => Promise<unknown>; isPending: boolean };

@@ -195,8 +195,6 @@ export function OverviewView() {
   const f = useMemo(() => parseFilters(get), [get]);
   const period = useMemo(() => resolvePeriod(f.period), [f.period]);
   const a = useAnalytics(period.from, period.to);
-  const omQuery = useMemo(() => ({ from: period.from, to: period.to }), [period.from, period.to]);
-  const omSummary = useOmSummary(omQuery);
 
   const options = useMemo(
     () =>
@@ -216,6 +214,12 @@ export function OverviewView() {
       ),
     [a.data, f.type, f.plant],
   );
+  // billing follows the plant selection, like every other group on this page
+  const omQuery = useMemo(
+    () => ({ from: period.from, to: period.to, plantIds: selected.map((p) => p.plantId).join(',') }),
+    [period.from, period.to, selected],
+  );
+  const omSummary = useOmSummary(omQuery);
   const first = profile?.user.name.split(' ')[0] ?? '';
 
   return (
@@ -284,7 +288,6 @@ export function OverviewView() {
                 summary={omSummary.data}
                 loading={omSummary.isLoading}
                 error={omSummary.isError}
-                showPlantBreakdown
                 query={omQuery}
               />
             </>

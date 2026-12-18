@@ -60,6 +60,7 @@ export const qk = {
     omBill: (id: string) => ['c', 'om-billing', 'bill', id] as const,
     omPayments: (query: Record<string, unknown>) => ['c', 'om-billing', 'payments', query] as const,
     omSummary: (query: Record<string, unknown>) => ['c', 'om-billing', 'summary', query] as const,
+    omDetail: (query: Record<string, unknown>) => ['c', 'om-billing', 'detail', query] as const,
     omLedger: (query: Record<string, unknown>) => ['c', 'om-billing', 'ledger', query] as const,
   },
   admin: {

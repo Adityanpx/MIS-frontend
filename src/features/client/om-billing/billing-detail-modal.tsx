@@ -1,26 +1,42 @@
 'use client';
 
-import { useMemo } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import * as D from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
+import { Download, Factory, FileDown, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useRef, type ReactNode } from 'react';
 import { EASE_OUT } from '@/components/motion/primitives';
-import { Skeleton } from '@/components/ui/misc';
-import { fmtDate, fmtMoney0, fmtMonth } from '@/lib/format';
+import { Button } from '@/components/ui/button';
+import { EmptyState, Skeleton } from '@/components/ui/misc';
+import { errorMessage } from '@/lib/api';
+import { fmtDate, fmtNum } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { useOmBills, useOmLedger, useOmPayments } from './hooks';
-import type { OmBill, OmPayment } from './types';
+import { BillForm } from './bill-form';
+import { useCreateOmBill, useCreateOmPayment, useOmDetail, usePatchOmBill, usePatchOmPayment } from './hooks';
+import { monthName, percentOf, rupee } from './money';
+import { PaymentForm } from './payment-form';
+import type { OmBillFields, OmDetail, OmPaymentFields, OmPlantDetail } from './types';
 
-/* ------------------------------------------------------------------ types */
+/* ------------------------------------------------------------------ modes */
 
 export type AgingBucket =
-  | 'due' | 'notDue' | 'notSubmitted'
-  | 'overdue_0_90' | 'overdue_91_180' | 'overdue_181_270'
-  | 'overdue_271_365' | 'overdue_beyond_365';
+  | 'due'
+  | 'notDue'
+  | 'notSubmitted'
+  | 'overdue_0_90'
+  | 'overdue_91_180'
+  | 'overdue_181_270'
+  | 'overdue_271_365'
+  | 'overdue_beyond_365';
 
-export type DetailMode = { kind: 'aging'; bucket: AgingBucket } | { kind: 'ledger' } | null;
+/** What the popup shows: a plant-wise ledger, one aging block, or the bill / payment entry form. */
+export type DetailMode =
+  | { kind: 'ledger' }
+  | { kind: 'aging'; bucket: AgingBucket }
+  | { kind: 'bill'; bill: OmBillFields | null }
+  | { kind: 'payment'; payment: OmPaymentFields | null }
+  | null;
 
-const BUCKET_LABELS: Record<AgingBucket, string> = {
+export const BUCKET_LABELS: Record<AgingBucket, string> = {
   due: 'Total Due Payment Value',
   notDue: 'Total Not Due Payments Value',
   notSubmitted: 'Total Bill Not Submitted Value',
@@ -31,238 +47,482 @@ const BUCKET_LABELS: Record<AgingBucket, string> = {
   overdue_beyond_365: 'Overdue Value beyond 365 Days',
 };
 
-/* ------------------------------------------------------------------ FIFO */
+/** Which bills (by days past the due date at the period end) belong to each block. */
+const IN_BUCKET: Record<AgingBucket, (days: number) => boolean> = {
+  due: (d) => d >= 0,
+  notDue: (d) => d < 0,
+  notSubmitted: () => false,
+  overdue_0_90: (d) => d >= 0 && d <= 90,
+  overdue_91_180: (d) => d >= 91 && d <= 180,
+  overdue_181_270: (d) => d >= 181 && d <= 270,
+  overdue_271_365: (d) => d >= 271 && d <= 365,
+  overdue_beyond_365: (d) => d >= 366,
+};
 
-interface AgingRow {
-  serviceMonth: string;
-  submissionDate: string;
-  dueDate: string;
-  certifiedAmount: number;
-  outstanding: number;
-  daysOverdue: number;
+/* ------------------------------------------------------------------ table pieces */
+
+const TH =
+  'bg-brand-50 text-ink-500 sticky top-0 z-[1] whitespace-nowrap px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wide';
+const TD = 'text-ink-700 whitespace-nowrap px-3 py-2 text-xs';
+const ROW = 'border-line even:bg-canvas hover:bg-brand-50 border-b border-dashed last:border-b-0';
+
+function Th({ children, right }: { children?: ReactNode; right?: boolean }) {
+  return <th className={cn(TH, right ? 'text-right' : 'text-left')}>{children}</th>;
+}
+function Td({
+  children,
+  right,
+  className,
+  colSpan,
+}: {
+  children?: ReactNode;
+  right?: boolean;
+  className?: string;
+  colSpan?: number;
+}) {
+  return (
+    <td colSpan={colSpan} className={cn(TD, right && 'tabular text-right', className)}>
+      {children}
+    </td>
+  );
 }
 
-function computeAgingRows(bills: OmBill[], payments: OmPayment[], bucket: AgingBucket): AgingRow[] {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const todayMs = today.getTime();
-
-  const sorted = [...bills].sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.submissionDate.localeCompare(b.submissionDate));
-
-  const payByPlant = new Map<string, number>();
-  for (const p of [...payments].sort((a, b) => a.paymentDate.localeCompare(b.paymentDate))) {
-    payByPlant.set(p.plantId, (payByPlant.get(p.plantId) ?? 0) + p.amount);
-  }
-
-  const remaining = new Map(payByPlant);
-  const rows: AgingRow[] = [];
-
-  for (const b of sorted) {
-    const debit = b.totalAmount - b.penaltyDeduction;
-    const rem = remaining.get(b.plantId) ?? 0;
-    let pending: number;
-    if (rem >= debit) {
-      pending = 0;
-      remaining.set(b.plantId, rem - debit);
-    } else {
-      pending = debit - rem;
-      remaining.set(b.plantId, 0);
-    }
-    if (pending <= 0) continue;
-
-    const dueMs = new Date(b.dueDate + 'T00:00:00').getTime();
-    const days = Math.floor((todayMs - dueMs) / 86_400_000);
-
-    let matches = false;
-    switch (bucket) {
-      case 'due': matches = days >= 0; break;
-      case 'notDue': matches = days < 0; break;
-      case 'overdue_0_90': matches = days >= 0 && days <= 90; break;
-      case 'overdue_91_180': matches = days >= 91 && days <= 180; break;
-      case 'overdue_181_270': matches = days >= 181 && days <= 270; break;
-      case 'overdue_271_365': matches = days >= 271 && days <= 365; break;
-      case 'overdue_beyond_365': matches = days > 365; break;
-      case 'notSubmitted': matches = false; break;
-    }
-
-    if (matches) {
-      rows.push({
-        serviceMonth: b.serviceMonth,
-        submissionDate: b.submissionDate,
-        dueDate: b.dueDate,
-        certifiedAmount: b.certifiedAmount,
-        outstanding: pending,
-        daysOverdue: days,
-      });
-    }
-  }
-
-  return rows;
+function TableBox({ children }: { children: ReactNode }) {
+  return (
+    <div className="border-line scrollbar-thin overflow-x-auto rounded-xl border">
+      <table className="w-full min-w-[680px] border-separate border-spacing-0">{children}</table>
+    </div>
+  );
 }
 
-/* ------------------------------------------------------------------ aging modal body */
+function Total({ children, className }: { children?: ReactNode; className?: string }) {
+  return (
+    <th className={cn('bg-brand-50 text-ink-900 px-3 py-2.5 text-xs font-semibold whitespace-nowrap', className)}>
+      {children}
+    </th>
+  );
+}
 
-function AgingDetailBody({ bucket, query }: {
+function SubHead({ children }: { children: ReactNode }) {
+  return <h3 className="text-brand-600 mt-5 mb-2 text-sm font-semibold first:mt-0">{children}</h3>;
+}
+
+function PlantSection({ plant, children }: { plant: OmPlantDetail; children: ReactNode }) {
+  return (
+    <section className="border-line bg-surface rounded-2xl border p-4">
+      <h3 className="text-ink-900 mb-3 text-base font-semibold">
+        {plant.plantCode} · {fmtNum(plant.capacityMld)} MLD
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+const EditButton = ({ onClick }: { onClick: () => void }) => (
+  <Button variant="secondary" size="sm" data-no-export onClick={onClick}>
+    Edit
+  </Button>
+);
+
+/* ------------------------------------------------------------------ ledger popup */
+
+function LedgerBody({
+  data,
+  onMode,
+}: {
+  data: OmDetail;
+  onMode: (m: DetailMode) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      {data.plants.map((p) => (
+        <PlantSection key={p.plantId} plant={p}>
+          <SubHead>Account statement · Credit, Debit &amp; Balance</SubHead>
+          <TableBox>
+            <thead>
+              <tr>
+                <Th>Date</Th>
+                <Th>Description</Th>
+                <Th right>Billing Done</Th>
+                <Th right>Payment Received</Th>
+                <Th right>Balance</Th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className={ROW}>
+                <Td>—</Td>
+                <Td>Opening balance</Td>
+                <Td />
+                <Td />
+                <Td right>{rupee(0)}</Td>
+              </tr>
+              {p.ledger.map((r) => (
+                <tr key={`${r.kind}-${r.id}`} className={ROW}>
+                  <Td>{fmtDate(r.date)}</Td>
+                  <Td>{r.description}</Td>
+                  <Td right>{r.billed === null ? '—' : rupee(r.billed)}</Td>
+                  <Td right>{r.received === null ? '—' : rupee(r.received)}</Td>
+                  <Td right>{rupee(r.balance)}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </TableBox>
+
+          <SubHead>Monthly bill register</SubHead>
+          <TableBox>
+            <thead>
+              <tr>
+                <Th>Plant · Bill No</Th>
+                <Th>Billing Month</Th>
+                <Th>Service Period</Th>
+                <Th>Submission Date</Th>
+                <Th right>Fixed</Th>
+                <Th right>Variable</Th>
+                <Th right>Before GST</Th>
+                <Th right>GST Rate</Th>
+                <Th right>GST Amount</Th>
+                <Th right>Total Bill Amount Including GST</Th>
+                <Th right>SD Deduction</Th>
+                <Th right>Penalty</Th>
+                <Th right>Withhold</Th>
+                <Th right>Withhold Released</Th>
+                <Th right>Statutory Deduction</Th>
+                <Th right>Other Deduction</Th>
+                <Th right>Certified Amount</Th>
+                <Th>Due Date</Th>
+                <Th right>Tracker Balance</Th>
+                <Th />
+              </tr>
+            </thead>
+            <tbody>
+              {p.bills.length === 0 && (
+                <tr>
+                  <Td colSpan={20} className="text-ink-400 py-6 text-center">
+                    No bill entries through selected period end.
+                  </Td>
+                </tr>
+              )}
+              {p.bills.map((b) => (
+                <tr key={b.id} className={ROW}>
+                  <Td>
+                    {p.plantCode} · {b.serial}
+                  </Td>
+                  <Td>{monthName(b.serviceMonth)}</Td>
+                  <Td>
+                    {fmtDate(b.serviceFrom)} to {fmtDate(b.serviceTo)}
+                  </Td>
+                  <Td>{fmtDate(b.submissionDate)}</Td>
+                  <Td right>{rupee(b.fixedCharge)}</Td>
+                  <Td right>{rupee(b.variableCharge)}</Td>
+                  <Td right>{rupee(b.beforeGst)}</Td>
+                  <Td right>{percentOf(b.gstRate)}%</Td>
+                  <Td right>{rupee(b.gstAmount)}</Td>
+                  <Td right>{rupee(b.totalAmount)}</Td>
+                  <Td right>{rupee(b.sdDeduction)}</Td>
+                  <Td right>{rupee(b.penaltyDeduction)}</Td>
+                  <Td right>{rupee(b.withholdDeduction)}</Td>
+                  <Td right>{rupee(b.withholdReleased)}</Td>
+                  <Td right>{rupee(b.statutoryDeduction)}</Td>
+                  <Td right>{rupee(b.otherDeduction)}</Td>
+                  <Td right>{rupee(b.certifiedAmount)}</Td>
+                  <Td>{fmtDate(b.dueDate)}</Td>
+                  <Td right>{rupee(b.trackerBalance)}</Td>
+                  <Td>
+                    <EditButton onClick={() => onMode({ kind: 'bill', bill: b })} />
+                  </Td>
+                </tr>
+              ))}
+              {p.bills.length > 0 && (
+                <tr>
+                  <Total className="text-left">Project-to-date totals</Total>
+                  <Total />
+                  <Total />
+                  <Total />
+                  <Total className="text-right">{rupee(p.billTotals.fixedCharge)}</Total>
+                  <Total className="text-right">{rupee(p.billTotals.variableCharge)}</Total>
+                  <Total className="text-right">{rupee(p.billTotals.beforeGst)}</Total>
+                  <Total />
+                  <Total className="text-right">{rupee(p.billTotals.gstAmount)}</Total>
+                  <Total className="text-right">{rupee(p.billTotals.totalAmount)}</Total>
+                  <Total className="text-right">{rupee(p.billTotals.sdDeduction)}</Total>
+                  <Total className="text-right">{rupee(p.billTotals.penaltyDeduction)}</Total>
+                  <Total className="text-right">{rupee(p.billTotals.withholdDeduction)}</Total>
+                  <Total className="text-right">{rupee(p.billTotals.withholdReleased)}</Total>
+                  <Total className="text-right">{rupee(p.billTotals.statutoryDeduction)}</Total>
+                  <Total className="text-right">{rupee(p.billTotals.otherDeduction)}</Total>
+                  <Total className="text-right">{rupee(p.billTotals.certifiedAmount)}</Total>
+                  <Total />
+                  <Total className="text-right">{rupee(p.billTotals.balance)}</Total>
+                  <Total />
+                </tr>
+              )}
+            </tbody>
+          </TableBox>
+
+          <SubHead>Client payment register</SubHead>
+          <TableBox>
+            <thead>
+              <tr>
+                <Th>Plant · Receipt No</Th>
+                <Th>Payment Date</Th>
+                <Th right>Amount Received</Th>
+                <Th>Reference</Th>
+                <Th right>Tracker Balance</Th>
+                <Th />
+              </tr>
+            </thead>
+            <tbody>
+              {p.payments.length === 0 && (
+                <tr>
+                  <Td colSpan={6} className="text-ink-400 py-6 text-center">No receipts through selected period end.</Td>
+                </tr>
+              )}
+              {p.payments.map((y) => (
+                <tr key={y.id} className={ROW}>
+                  <Td>
+                    {p.plantCode} · {y.serial}
+                  </Td>
+                  <Td>{fmtDate(y.paymentDate)}</Td>
+                  <Td right>{rupee(y.amount)}</Td>
+                  <Td>{y.reference || '—'}</Td>
+                  <Td right>{rupee(y.trackerBalance)}</Td>
+                  <Td>
+                    <EditButton onClick={() => onMode({ kind: 'payment', payment: y })} />
+                  </Td>
+                </tr>
+              ))}
+              {p.payments.length > 0 && (
+                <tr>
+                  <Total className="text-left">Project-to-date receipts</Total>
+                  <Total />
+                  <Total className="text-right">{rupee(p.paymentTotals.amount)}</Total>
+                  <Total />
+                  <Total className="text-right">{rupee(p.paymentTotals.balance)}</Total>
+                  <Total />
+                </tr>
+              )}
+            </tbody>
+          </TableBox>
+        </PlantSection>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ aging popup */
+
+function AgingBody({
+  data,
+  bucket,
+  onMode,
+}: {
+  data: OmDetail;
   bucket: AgingBucket;
-  query: { plantId?: string };
+  onMode: (m: DetailMode) => void;
 }) {
-  const billsQ = useOmBills({ ...query, page: 1, pageSize: 200 });
-  const paymentsQ = useOmPayments({ ...query, page: 1, pageSize: 200 });
-
-  const loading = billsQ.isLoading || paymentsQ.isLoading;
-
-  const rows = useMemo(
-    () => (loading ? [] : computeAgingRows(billsQ.data?.items ?? [], paymentsQ.data?.items ?? [], bucket)),
-    [loading, billsQ.data, paymentsQ.data, bucket],
-  );
-  const total = rows.reduce((s, r) => s + r.outstanding, 0);
-
-  if (loading) {
-    return (
-      <div className="space-y-2 py-4">
-        {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-10 rounded-lg" />)}
-      </div>
-    );
-  }
-
   return (
-    <div className="scrollbar-thin -mx-6 overflow-x-auto px-6">
-      <table className="w-full text-xs">
-        <thead>
-          <tr className="border-line border-b">
-            <th className="text-ink-400 px-3 py-2.5 text-left font-medium">Billing Month</th>
-            <th className="text-ink-400 px-3 py-2.5 text-left font-medium">Submission Date</th>
-            <th className="text-ink-400 px-3 py-2.5 text-left font-medium">Due Date</th>
-            <th className="text-ink-400 px-3 py-2.5 text-right font-medium">Certified Amount</th>
-            <th className="text-ink-400 px-3 py-2.5 text-right font-medium">Outstanding Amount</th>
-            <th className="text-ink-400 px-3 py-2.5 text-left font-medium">Age</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 && (
-            <tr><td colSpan={6} className="text-ink-400 px-3 py-6 text-center">No outstanding bills match this block.</td></tr>
+    <div className="space-y-4">
+      {data.plants.map((p) => (
+        <PlantSection key={p.plantId} plant={p}>
+          {bucket === 'notSubmitted' ? (
+            <TableBox>
+              <thead>
+                <tr>
+                  <Th>Unbilled Month</Th>
+                  <Th>Service Period</Th>
+                  <Th right>Estimated Before GST</Th>
+                  <Th right>Estimated GST</Th>
+                  <Th right>Estimated Bill Amount Including GST</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.unbilled.length === 0 && (
+                  <tr>
+                    <Td colSpan={5} className="text-ink-400 py-6 text-center">No unbilled months are available for this period.</Td>
+                  </tr>
+                )}
+                {p.unbilled.map((u) => (
+                  <tr key={u.month} className={ROW}>
+                    <Td>{monthName(u.month)}</Td>
+                    <Td>
+                      {fmtDate(u.from)} to {fmtDate(u.to)}
+                    </Td>
+                    <Td right>{rupee(u.beforeGst)}</Td>
+                    <Td right>{rupee(u.gstAmount)}</Td>
+                    <Td right>{rupee(u.total)}</Td>
+                  </tr>
+                ))}
+                <tr>
+                  <Total className="text-left">Estimated total</Total>
+                  <Total />
+                  <Total />
+                  <Total />
+                  <Total className="text-right">{rupee(p.unbilled.reduce((n, u) => n + u.total, 0))}</Total>
+                </tr>
+              </tbody>
+            </TableBox>
+          ) : (
+            <AgingTable plant={p} bucket={bucket} onMode={onMode} />
           )}
-          {rows.map((r, i) => (
-            <motion.tr
-              key={i}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.2, delay: Math.min(i, 15) * 0.03 }}
-              className="border-line border-b border-dashed last:border-b-0"
-            >
-              <td className="text-ink-700 px-3 py-2.5">{fmtMonth(r.serviceMonth)}</td>
-              <td className="text-ink-700 px-3 py-2.5">{fmtDate(r.submissionDate)}</td>
-              <td className="text-ink-700 px-3 py-2.5">{fmtDate(r.dueDate)}</td>
-              <td className="text-ink-700 tabular px-3 py-2.5 text-right">{fmtMoney0(r.certifiedAmount)}</td>
-              <td className="text-danger-600 tabular px-3 py-2.5 text-right font-medium">{fmtMoney0(r.outstanding)}</td>
-              <td className="text-ink-500 px-3 py-2.5">
-                {r.daysOverdue < 0 ? 'Not due' : `${r.daysOverdue} days`}
-              </td>
-            </motion.tr>
-          ))}
-        </tbody>
-        {rows.length > 0 && (
-          <tfoot>
-            <tr className="border-line border-t bg-canvas">
-              <td colSpan={4} className="text-ink-700 px-3 py-2.5 text-xs font-semibold">Outstanding Total</td>
-              <td className="text-danger-600 tabular px-3 py-2.5 text-right text-xs font-bold">{fmtMoney0(total)}</td>
-              <td />
-            </tr>
-          </tfoot>
+        </PlantSection>
+      ))}
+    </div>
+  );
+}
+
+function AgingTable({
+  plant: p,
+  bucket,
+  onMode,
+}: {
+  plant: OmPlantDetail;
+  bucket: AgingBucket;
+  onMode: (m: DetailMode) => void;
+}) {
+  const rows = p.outstanding.filter((r) => IN_BUCKET[bucket](r.daysOverdue));
+  const total = rows.reduce((n, r) => n + r.outstanding, 0);
+  return (
+    <TableBox>
+      <thead>
+        <tr>
+          <Th>Plant · Bill No</Th>
+          <Th>Billing Month</Th>
+          <Th>Submission Date</Th>
+          <Th>Due Date</Th>
+          <Th right>Certified Amount</Th>
+          <Th right>Outstanding Amount</Th>
+          <Th>Age</Th>
+          <Th>Action</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.length === 0 && (
+          <tr>
+            <Td colSpan={8} className="text-ink-400 py-6 text-center">No outstanding bills match this block.</Td>
+          </tr>
         )}
-      </table>
-    </div>
+        {rows.map((r) => (
+          <tr key={r.billId} className={ROW}>
+            <Td>
+              {p.plantCode} · {r.serial}
+            </Td>
+            <Td>{monthName(r.serviceMonth)}</Td>
+            <Td>{fmtDate(r.submissionDate)}</Td>
+            <Td>{fmtDate(r.dueDate)}</Td>
+            <Td right>{rupee(r.certifiedAmount)}</Td>
+            <Td right>{rupee(r.outstanding)}</Td>
+            <Td>{r.daysOverdue < 0 ? 'Not due' : `${r.daysOverdue} days`}</Td>
+            <Td>
+              <EditButton
+                onClick={() => {
+                  const bill = p.bills.find((b) => b.id === r.billId);
+                  if (bill) onMode({ kind: 'bill', bill });
+                }}
+              />
+            </Td>
+          </tr>
+        ))}
+        <tr>
+          <Total className="text-left">Outstanding total</Total>
+          <Total />
+          <Total />
+          <Total />
+          <Total />
+          <Total className="text-right">{rupee(total)}</Total>
+          <Total />
+          <Total />
+        </tr>
+      </tbody>
+    </TableBox>
   );
 }
 
-/* ------------------------------------------------------------------ ledger modal body */
+/* ------------------------------------------------------------------ entry forms (inside the popup) */
 
-function LedgerDetailBody({ query }: {
-  query: { plantId?: string; from?: string; to?: string };
-}) {
-  const ledgerQ = useOmLedger(query);
-  const loading = ledgerQ.isLoading;
-  const rows = ledgerQ.data ?? [];
-
-  if (loading) {
-    return (
-      <div className="space-y-2 py-4">
-        {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-10 rounded-lg" />)}
-      </div>
-    );
-  }
-
-  return (
-    <div className="scrollbar-thin -mx-6 overflow-x-auto px-6">
-      <h3 className="text-ink-700 mb-3 text-xs font-semibold">Account statement &middot; Credit, Debit &amp; Balance</h3>
-      <table className="w-full text-xs">
-        <thead>
-          <tr className="border-line border-b">
-            <th className="text-ink-400 px-3 py-2.5 text-left font-medium">Date</th>
-            <th className="text-ink-400 px-3 py-2.5 text-left font-medium">Description</th>
-            <th className="text-ink-400 px-3 py-2.5 text-right font-medium">Billing Done</th>
-            <th className="text-ink-400 px-3 py-2.5 text-right font-medium">Payment Received</th>
-            <th className="text-ink-400 px-3 py-2.5 text-right font-medium">Balance</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr className="border-line border-b border-dashed">
-            <td className="text-ink-400 px-3 py-2.5">&mdash;</td>
-            <td className="text-ink-500 px-3 py-2.5">Opening balance</td>
-            <td className="px-3 py-2.5" />
-            <td className="px-3 py-2.5" />
-            <td className="text-ink-700 tabular px-3 py-2.5 text-right font-medium">{fmtMoney0(0)}</td>
-          </tr>
-          {rows.map((r, i) => (
-            <motion.tr
-              key={i}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.2, delay: Math.min(i, 20) * 0.025 }}
-              className="border-line border-b border-dashed last:border-b-0"
-            >
-              <td className="text-ink-700 px-3 py-2.5">{fmtDate(r.date)}</td>
-              <td className="text-ink-700 px-3 py-2.5">{r.description}</td>
-              <td className="tabular px-3 py-2.5 text-right">
-                {r.billed ? <span className="text-warning-600">{fmtMoney0(r.billed)}</span> : <span className="text-ink-300">&mdash;</span>}
-              </td>
-              <td className="tabular px-3 py-2.5 text-right">
-                {r.received ? <span className="text-success-600">{fmtMoney0(r.received)}</span> : <span className="text-ink-300">&mdash;</span>}
-              </td>
-              <td className={cn('tabular px-3 py-2.5 text-right font-medium', r.balance > 0 ? 'text-danger-600' : 'text-success-600')}>
-                {fmtMoney0(r.balance)}
-              </td>
-            </motion.tr>
-          ))}
-          {rows.length === 0 && (
-            <tr><td colSpan={5} className="text-ink-400 px-3 py-6 text-center">No ledger entries found.</td></tr>
-          )}
-        </tbody>
-      </table>
-    </div>
+function EntryForm({ mode, onDone }: { mode: Extract<DetailMode, { kind: 'bill' | 'payment' }>; onDone: () => void }) {
+  const createBill = useCreateOmBill();
+  const patchBill = usePatchOmBill();
+  const createPayment = useCreateOmPayment();
+  const patchPayment = usePatchOmPayment();
+  return mode.kind === 'bill' ? (
+    <BillForm
+      editing={mode.bill}
+      onSuccess={onDone}
+      onCancel={onDone}
+      createMutation={createBill}
+      patchMutation={patchBill}
+    />
+  ) : (
+    <PaymentForm
+      editing={mode.payment}
+      onSuccess={onDone}
+      onCancel={onDone}
+      createMutation={createPayment}
+      patchMutation={patchPayment}
+    />
   );
 }
 
-/* ------------------------------------------------------------------ shared modal shell */
+/* ------------------------------------------------------------------ popup shell */
 
-export function BillingDetailModal({ mode, onClose, query }: {
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+export function BillingDetailModal({
+  mode,
+  onMode,
+  query,
+}: {
   mode: DetailMode;
-  onClose: () => void;
-  query: { plantId?: string; from?: string; to?: string };
+  onMode: (m: DetailMode) => void;
+  query: { plantId?: string; plantIds?: string; from?: string; to?: string };
 }) {
   const open = mode !== null;
-  const title = mode?.kind === 'aging' ? BUCKET_LABELS[mode.bucket]
-    : mode?.kind === 'ledger' ? 'Billing & Payment · Source Tracker Ledger'
-    : '';
+  const isForm = mode?.kind === 'bill' || mode?.kind === 'payment';
+  const q = useOmDetail(query, mode?.kind === 'ledger' || mode?.kind === 'aging');
+  const data = q.data;
+  const body = useRef<HTMLDivElement>(null);
+  const plants = data?.plants.length ?? 0;
+  const through = data ? fmtDate(data.asOf) : '…';
+  const selected = `${plants} selected ${plants === 1 ? 'plant' : 'plants'}`;
 
-  const subtitle = mode?.kind === 'aging'
-    ? 'Outstanding bills as of today · receipts applied to oldest bills first'
-    : mode?.kind === 'ledger'
-    ? 'Selected-period and cumulative figures'
-    : '';
+  let title = '';
+  let subtitle = '';
+  let fileName = 'Billing_Payment';
+  if (mode?.kind === 'ledger') {
+    title = 'Billing & Payment · Source Tracker Ledger · Plant-wise';
+    subtitle = `Selected-period and cumulative figures through ${through} · source: O&M billing & payment records · ${selected}`;
+    fileName = 'OM_Billing_Payment_Plant_Wise';
+  } else if (mode?.kind === 'aging') {
+    const unbilled = mode.bucket === 'notSubmitted';
+    title = `${BUCKET_LABELS[mode.bucket]} · Plant-wise`;
+    subtitle = `${unbilled ? 'Estimated unsubmitted months through' : 'Outstanding bills as of'} ${through}${
+      unbilled ? ' · estimate based on the latest submitted bill' : ' · receipts applied to oldest bills first'
+    } · ${selected}`;
+    fileName = `Billing_${mode.bucket}_Plant_Wise`;
+  } else if (mode?.kind === 'bill') {
+    title = `${mode.bill ? 'Edit' : 'Add'} Monthly Bill`;
+    subtitle = 'GST is calculated from the selected rate · due date is 45 days after submission';
+  } else if (mode?.kind === 'payment') {
+    title = `${mode.payment ? 'Edit' : 'Add'} Client Payment`;
+    subtitle = 'Consolidated account receipt · not allocated bill by bill';
+  }
+
+  /** Excel opens an HTML table saved as .xls: the popup's tables, minus the Edit buttons. */
+  const exportExcel = () => {
+    const root = body.current;
+    if (!root) return;
+    const copy = root.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('[data-no-export]').forEach((el) => el.remove());
+    const html = `<html><head><meta charset="utf-8"><style>table{border-collapse:collapse}th,td{border:1px solid #999;padding:4px 8px;text-align:left}h3{margin:16px 0 6px}</style></head><body><h2>${esc(title)}</h2><p>${esc(subtitle)}</p>${copy.innerHTML}</body></html>`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿', html], { type: 'application/vnd.ms-excel' }));
+    a.download = `${fileName}.xls`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
 
   return (
-    <D.Root open={open} onOpenChange={(o) => !o && onClose()}>
+    <D.Root open={open} onOpenChange={(o) => !o && onMode(null)}>
       <AnimatePresence>
         {open && (
           <D.Portal forceMount>
@@ -278,31 +538,63 @@ export function BillingDetailModal({ mode, onClose, query }: {
             <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4">
               <D.Content asChild forceMount>
                 <motion.div
-                  className="border-line bg-surface shadow-float relative w-full max-w-4xl rounded-3xl border p-6 focus:outline-none"
+                  className="border-line bg-surface shadow-float relative flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border focus:outline-none"
                   initial={{ opacity: 0, scale: 0.96, y: 12 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.97, y: 8 }}
                   transition={{ duration: 0.28, ease: EASE_OUT }}
                 >
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="border-line flex flex-wrap items-start justify-between gap-3 border-b px-6 py-5">
                     <div className="min-w-0">
-                      <D.Title className="text-ink-900 text-lg font-semibold tracking-tight">{title}</D.Title>
-                      <D.Description className="text-ink-500 mt-1 flex items-center gap-1.5 text-xs">
-                        <span className="bg-success-500 inline-block size-2 rounded-full" />
+                      <D.Title className="text-ink-900 text-xl font-semibold tracking-tight">{title}</D.Title>
+                      <D.Description className="border-line text-ink-500 mt-2 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium">
+                        <span className="bg-success-500 inline-block size-2 shrink-0 rounded-full" />
                         {subtitle}
                       </D.Description>
                     </div>
-                    <D.Close
-                      className="border-line text-ink-500 hover:bg-canvas hover:text-ink-900 grid size-9 shrink-0 place-items-center rounded-full border transition-colors"
-                      aria-label="Close"
-                    >
-                      <X className="size-4" />
-                    </D.Close>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!isForm && (
+                        <>
+                          <Button variant="secondary" size="sm" disabled={!data} onClick={exportExcel}>
+                            <Download />
+                            Export Excel
+                          </Button>
+                          <Button variant="secondary" size="sm" disabled={!data} onClick={() => window.print()}>
+                            <FileDown />
+                            Export PDF
+                          </Button>
+                        </>
+                      )}
+                      <D.Close asChild>
+                        <Button variant="secondary" size="sm">
+                          <X />
+                          Close
+                        </Button>
+                      </D.Close>
+                    </div>
                   </div>
 
-                  <div className="mt-5 max-h-[60vh] overflow-y-auto">
-                    {mode?.kind === 'aging' && <AgingDetailBody bucket={mode.bucket} query={query} />}
-                    {mode?.kind === 'ledger' && <LedgerDetailBody query={query} />}
+                  <div ref={body} className="bg-canvas min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                    {isForm ? (
+                      <EntryForm mode={mode} onDone={() => onMode({ kind: 'ledger' })} />
+                    ) : q.isLoading ? (
+                      <div className="space-y-3">
+                        <Skeleton className="rounded-card h-40" />
+                        <Skeleton className="rounded-card h-40" />
+                      </div>
+                    ) : q.isError ? (
+                      <EmptyState
+                        icon={<Factory />}
+                        title="Could not load the billing details"
+                        description={errorMessage(q.error)}
+                      />
+                    ) : !data || data.plants.length === 0 ? (
+                      <EmptyState icon={<Factory />} title="No plants are selected." />
+                    ) : mode?.kind === 'aging' ? (
+                      <AgingBody data={data} bucket={mode.bucket} onMode={onMode} />
+                    ) : (
+                      <LedgerBody data={data} onMode={onMode} />
+                    )}
                   </div>
                 </motion.div>
               </D.Content>

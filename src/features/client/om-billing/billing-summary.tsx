@@ -1,156 +1,131 @@
 'use client';
 
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import { AlertTriangle, ArrowRight, Clock, FileText, IndianRupee, TrendingDown } from 'lucide-react';
-import { motion } from 'motion/react';
 import { CountUp } from '@/components/motion/count-up';
 import { FadeUp, Stagger, StaggerItem } from '@/components/motion/primitives';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/misc';
-import { fmtMoney0 } from '@/lib/format';
+import { fmtDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { OmSummary } from './types';
 import { BillingDetailModal, type AgingBucket, type DetailMode } from './billing-detail-modal';
+import { rupee } from './money';
+import type { OmSummary } from './types';
 
-/* ------------------------------------------------------------------ aging block */
+/* ------------------------------------------------------------------ aging blocks (all open a plant-wise popup) */
 
-const BLOCK_CFG = [
-  { key: 'due' as AgingBucket, label: 'Total Due', icon: IndianRupee, tone: 'danger' as const, gradient: 'stat-red' },
-  { key: 'notDue' as AgingBucket, label: 'Not Yet Due', icon: Clock, tone: 'brand' as const, gradient: 'stat-blue' },
-  { key: 'notSubmitted' as AgingBucket, label: 'Not Submitted', icon: FileText, tone: 'warning' as const, gradient: 'stat-orange' },
-  { key: 'overdue_0_90' as AgingBucket, label: '0–90 Days', icon: AlertTriangle, tone: 'warning' as const, gradient: 'stat-orange' },
-  { key: 'overdue_91_180' as AgingBucket, label: '91–180 Days', icon: AlertTriangle, tone: 'warning' as const, gradient: 'stat-orange' },
-  { key: 'overdue_181_270' as AgingBucket, label: '181–270 Days', icon: AlertTriangle, tone: 'danger' as const, gradient: 'stat-red' },
-  { key: 'overdue_271_365' as AgingBucket, label: '271–365 Days', icon: AlertTriangle, tone: 'danger' as const, gradient: 'stat-red' },
-  { key: 'overdue_beyond_365' as AgingBucket, label: 'Beyond 365 Days', icon: TrendingDown, tone: 'danger' as const, gradient: 'stat-red' },
-] as const;
+const TOP: Array<{ key: AgingBucket; label: string }> = [
+  { key: 'due', label: 'Total Due Payment Value' },
+  { key: 'notDue', label: 'Total Not Due Payments Value' },
+  { key: 'notSubmitted', label: 'Total Bill Not Submitted Value' },
+];
 
-const TONE_COLORS = {
-  brand: { icon: 'text-brand-500', border: 'hover:border-brand-300' },
-  success: { icon: 'text-success-600', border: 'hover:border-success-300' },
-  warning: { icon: 'text-warning-500', border: 'hover:border-warning-300' },
-  danger: { icon: 'text-danger-500', border: 'hover:border-danger-300' },
-  purple: { icon: 'text-purple-500', border: 'hover:border-purple-300' },
-} as const;
+const OVERDUE: Array<{ key: AgingBucket; label: string }> = [
+  { key: 'overdue_0_90', label: 'Overdue Value 0 to 90 Days' },
+  { key: 'overdue_91_180', label: 'Overdue Value 91 to 180 Days' },
+  { key: 'overdue_181_270', label: 'Overdue Value 181 to 270 Days' },
+  { key: 'overdue_271_365', label: 'Overdue Value 271 to 365 Days' },
+  { key: 'overdue_beyond_365', label: 'Overdue Value beyond 365 Days' },
+];
 
-function AgingBlock({ label, icon: Icon, tone, gradient, value, onClick }: {
-  label: string; icon: typeof IndianRupee; tone: keyof typeof TONE_COLORS; gradient: string; value: number; onClick?: () => void;
-}) {
-  const c = TONE_COLORS[tone];
+function AgingBlock({ label, value, onOpen }: { label: string; value: number; onOpen: () => void }) {
   return (
     <Card
-      className={cn(
-        'relative overflow-hidden p-4 transition-[border-color,box-shadow] duration-200',
-        c.border,
-        onClick && 'cursor-pointer active:scale-[0.98]',
-      )}
-      onClick={onClick}
-      role={onClick ? 'button' : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}
+      className="hover:border-brand-300 cursor-pointer p-4 transition-[border-color,box-shadow] duration-200 active:scale-[0.98]"
+      onClick={onOpen}
+      role="button"
+      tabIndex={0}
+      aria-label={`Open ${label} details`}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
     >
-      <div className={cn('pointer-events-none absolute inset-0', gradient)} />
-      <div className="relative">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-ink-500 text-xs font-medium">{label}</span>
-          <Icon className={cn('size-4 shrink-0', c.icon)} />
-        </div>
-        <p className="mt-2">
-          <span className="text-ink-900 text-xl font-bold tracking-tight">
-            <CountUp value={value} format={fmtMoney0} />
-          </span>
-        </p>
-      </div>
+      <span className="text-ink-500 block text-xs font-medium">{label}</span>
+      <p className="text-brand-600 tabular mt-2 text-xl font-bold tracking-tight">
+        <CountUp value={value} format={rupee} />
+      </p>
     </Card>
   );
 }
 
-/* ------------------------------------------------------------------ period card */
+/* ------------------------------------------------------------------ the two big cards (each opens the plant-wise ledger) */
 
-function PeriodCard({ title, rows, linkText, onLinkClick }: {
+interface Stat {
+  label: string;
+  value: number;
+  highlight?: boolean;
+}
+
+function BillingCard({
+  title,
+  subtitle,
+  gst,
+  total,
+  stats,
+  foot,
+  onOpen,
+}: {
   title: string;
-  rows: Array<{ label: string; value: number; bold?: boolean; tone?: 'success' | 'danger' | 'warning' }>;
-  linkText?: string;
-  onLinkClick?: () => void;
+  subtitle: string;
+  gst: string;
+  total: number;
+  stats: Stat[];
+  foot: string;
+  onOpen: () => void;
 }) {
   return (
-    <Card className="p-5">
-      <h3 className="text-ink-900 text-sm font-semibold">{title}</h3>
-      <div className="mt-3 space-y-2.5">
-        {rows.map((r) => (
-          <div key={r.label} className={cn(
-            'flex items-center justify-between gap-3 rounded-lg px-3 py-2',
-            r.bold ? 'bg-brand-50' : 'bg-canvas',
-          )}>
-            <span className={cn('text-xs font-medium', r.bold ? 'text-ink-900 font-semibold' : 'text-ink-500')}>
-              {r.label}
-            </span>
-            <span className={cn(
-              'tabular text-sm font-semibold',
-              r.tone === 'success' ? 'text-success-600' : r.tone === 'danger' ? 'text-danger-600' : r.tone === 'warning' ? 'text-warning-600' : 'text-ink-900',
-            )}>
-              <CountUp value={r.value} format={fmtMoney0} />
-            </span>
+    <Card
+      className="hover:border-brand-300 cursor-pointer p-5 transition-[border-color,box-shadow] duration-200"
+      onClick={onOpen}
+      role="button"
+      tabIndex={0}
+      aria-label={`Open ${title} details`}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-warning-600 text-sm font-semibold">{title}</h3>
+          <p className="text-ink-400 mt-1 text-[11px]">{subtitle}</p>
+        </div>
+        <Badge tone="warning" size="sm" className="shrink-0">
+          {gst}
+        </Badge>
+      </div>
+
+      <p className="text-brand-600 tabular mt-3 text-3xl font-bold tracking-tight">
+        <CountUp value={total} format={rupee} />
+      </p>
+
+      <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+        {stats.map((s) => (
+          <div
+            key={s.label}
+            className={cn(
+              'rounded-lg border px-3 py-2.5',
+              s.highlight ? 'border-success-200 bg-success-50' : 'border-line bg-canvas',
+            )}
+          >
+            <span className="text-ink-500 block text-[11px] font-medium">{s.label}</span>
+            <b className={cn('tabular mt-1 block text-sm font-semibold', s.highlight ? 'text-success-700' : 'text-ink-900')}>
+              {rupee(s.value)}
+            </b>
           </div>
         ))}
       </div>
-      {linkText && (
-        <button
-          type="button"
-          onClick={onLinkClick}
-          className="text-brand-500 hover:text-brand-600 mt-3 inline-flex items-center gap-1 text-xs font-medium"
-        >
-          {linkText} <ArrowRight className="size-3.5" />
-        </button>
-      )}
-    </Card>
-  );
-}
 
-/* ------------------------------------------------------------------ plant breakdown */
-
-function PlantBreakdownTable({ plants }: { plants: OmSummary['plantBreakdown'] }) {
-  if (plants.length === 0) return null;
-  return (
-    <Card className="mt-3 overflow-hidden p-0">
-      <div className="p-4 pb-2">
-        <h3 className="text-ink-900 text-sm font-semibold">Plant-wise Breakdown</h3>
-      </div>
-      <div className="scrollbar-thin overflow-x-auto">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="border-line border-b">
-              <th className="text-ink-400 px-4 py-2 text-left font-medium">Plant</th>
-              <th className="text-ink-400 px-4 py-2 text-right font-medium">Billed</th>
-              <th className="text-ink-400 px-4 py-2 text-right font-medium">Received</th>
-              <th className="text-ink-400 px-4 py-2 text-right font-medium">Balance</th>
-              <th className="text-ink-400 px-4 py-2 text-right font-medium">Overdue</th>
-            </tr>
-          </thead>
-          <tbody>
-            {plants.map((p, i) => (
-              <motion.tr
-                key={p.plantId}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, delay: Math.min(i, 12) * 0.04 }}
-                className="border-line border-b border-dashed last:border-b-0"
-              >
-                <td className="px-4 py-2.5">
-                  <span className="text-ink-900 font-medium">{p.plantName}</span>
-                  <Badge tone="outline" size="sm" className="ml-1.5">{p.plantCode}</Badge>
-                </td>
-                <td className="text-ink-700 tabular px-4 py-2.5 text-right">{fmtMoney0(p.totalBilled)}</td>
-                <td className="text-success-600 tabular px-4 py-2.5 text-right">{fmtMoney0(p.totalReceived)}</td>
-                <td className="text-ink-900 tabular px-4 py-2.5 text-right font-medium">{fmtMoney0(p.balance)}</td>
-                <td className={cn('tabular px-4 py-2.5 text-right font-medium', p.overdue > 0 ? 'text-danger-600' : 'text-success-600')}>
-                  {fmtMoney0(p.overdue)}
-                </td>
-              </motion.tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="border-line text-ink-400 mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[11px]">
+        <span>{foot}</span>
+        <span>Open Credit · Debit · Balance details</span>
       </div>
     </Card>
   );
@@ -161,14 +136,14 @@ function PlantBreakdownTable({ plants }: { plants: OmSummary['plantBreakdown'] }
 function SummarySkeleton() {
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {Array.from({ length: 8 }, (_, i) => (
           <Skeleton key={i} className="rounded-card h-[88px]" />
         ))}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Skeleton className="rounded-card h-[220px]" />
-        <Skeleton className="rounded-card h-[220px]" />
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Skeleton className="rounded-card h-[360px]" />
+        <Skeleton className="rounded-card h-[360px]" />
       </div>
     </div>
   );
@@ -180,16 +155,16 @@ export function BillingSummarySection({
   summary,
   loading,
   error,
-  showPlantBreakdown,
   query,
 }: {
   summary: OmSummary | undefined;
   loading?: boolean;
   error?: boolean;
-  showPlantBreakdown?: boolean;
-  query?: { plantId?: string; from?: string; to?: string };
+  query?: { plantId?: string; plantIds?: string; from?: string; to?: string };
 }) {
-  const [detailMode, setDetailMode] = useState<DetailMode>(null);
+  const [mode, setMode] = useState<DetailMode>(null);
+
+  const modal = <BillingDetailModal mode={mode} onMode={setMode} query={query ?? {}} />;
 
   if (loading) return <SummarySkeleton />;
   if (!summary) {
@@ -198,73 +173,99 @@ export function BillingSummarySection({
         <p className="text-ink-400 text-sm">
           {error ? 'Could not load billing data.' : 'No billing data yet. Create a bill to get started.'}
         </p>
+        <div className="mt-4 flex justify-center">
+          <Button size="sm" onClick={() => setMode({ kind: 'bill', bill: null })}>
+            <Plus /> New Bill
+          </Button>
+        </div>
+        {modal}
       </Card>
     );
   }
+
   const { aging, selectedPeriod: sp, upToDate: utd } = summary;
+  const gst = summary.gstRates.length ? `${summary.gstRates.map((v) => `${v}%`).join(' / ')} GST` : 'GST';
+  const gstAmount = `GST Amount · ${gst}`;
+  const end = fmtDate(summary.asOf);
+  const open = () => setMode({ kind: 'ledger' });
 
   return (
     <div className="space-y-4">
-      {/* 8 aging blocks */}
-      <Stagger className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {BLOCK_CFG.map((b) => (
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="secondary" size="sm" onClick={() => setMode({ kind: 'bill', bill: null })}>
+          <Plus /> New Bill
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => setMode({ kind: 'payment', payment: null })}>
+          <Plus /> Payment Entry
+        </Button>
+      </div>
+
+      {/* aging: 3 blocks, then 5 overdue buckets */}
+      <Stagger className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {TOP.map((b) => (
           <StaggerItem key={b.key}>
             <AgingBlock
               label={b.label}
-              icon={b.icon}
-              tone={b.tone}
-              gradient={b.gradient}
               value={aging[b.key]}
-              onClick={() => setDetailMode({ kind: 'aging', bucket: b.key })}
+              onOpen={() => setMode({ kind: 'aging', bucket: b.key })}
+            />
+          </StaggerItem>
+        ))}
+      </Stagger>
+      <Stagger className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {OVERDUE.map((b) => (
+          <StaggerItem key={b.key}>
+            <AgingBlock
+              label={b.label}
+              value={aging[b.key]}
+              onOpen={() => setMode({ kind: 'aging', bucket: b.key })}
             />
           </StaggerItem>
         ))}
       </Stagger>
 
-      {/* 2 big cards */}
+      {/* the two cards */}
       <FadeUp delay={0.3}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <PeriodCard
-            title="Selected Period"
-            linkText="View full ledger"
-            onLinkClick={() => setDetailMode({ kind: 'ledger' })}
-            rows={[
-              { label: 'Opening Balance', value: sp.openingBalance },
-              { label: '+ Billed (after penalty)', value: sp.billed, tone: 'warning' },
-              { label: '− Received', value: sp.received, tone: 'success' },
-              { label: 'Closing Balance', value: sp.closingBalance, bold: true, tone: sp.closingBalance > 0 ? 'danger' : 'success' },
+        <div className="grid items-start gap-3 lg:grid-cols-2">
+          <BillingCard
+            title="Selected Period Billing & Payment"
+            subtitle={`Reporting period · ${summary.from ? `${fmtDate(summary.from)} to ` : ''}${end}`}
+            gst={gst}
+            total={sp.totalBilled}
+            stats={[
+              { label: 'Total Bill Amount Including GST', value: sp.totalBilled },
+              { label: gstAmount, value: sp.gstAmount },
+              { label: 'Certified amount', value: sp.certified },
+              { label: 'Bill Amount After Deduction', value: sp.afterDeduction },
+              { label: 'Client Payment Received Amount', value: sp.received },
+              { label: 'Opening balance at period start', value: sp.openingBalance },
+              { label: 'Balance at period end', value: sp.closingBalance },
             ]}
+            foot={`${sp.billCount} bills · ${sp.receiptCount} receipts`}
+            onOpen={open}
           />
-          <PeriodCard
-            title="Up-to-date"
-            linkText="View full ledger"
-            onLinkClick={() => setDetailMode({ kind: 'ledger' })}
-            rows={[
-              { label: 'Total Billed', value: utd.totalBilled },
-              { label: '− Penalty', value: utd.totalPenalty, tone: 'danger' },
-              { label: '− Received', value: utd.totalReceived, tone: 'success' },
-              { label: 'Balance (before refundable)', value: utd.balanceBeforeRefundable, tone: utd.balanceBeforeRefundable > 0 ? 'warning' : 'success' },
-              { label: 'SD Held by Owner', value: utd.sdHeld },
-              { label: 'Withholding Held', value: utd.withholdHeld },
-              { label: 'Balance (incl. refundable)', value: utd.balanceIncludingRefundable, bold: true, tone: utd.balanceIncludingRefundable > 0 ? 'danger' : 'success' },
+          <BillingCard
+            title="Up-to-date Billing & Payment"
+            subtitle={`From ${utd.from ? fmtDate(utd.from) : '—'} to ${end}`}
+            gst={gst}
+            total={utd.totalBilled}
+            stats={[
+              { label: 'Total Bill Amount Including GST', value: utd.totalBilled },
+              { label: gstAmount, value: utd.gstAmount },
+              { label: 'Client Payment Received Amount', value: utd.received },
+              { label: 'Bill Amount After Deduction', value: utd.afterDeduction },
+              { label: 'Balance before refundable', value: utd.balanceBeforeRefundable, highlight: true },
+              { label: 'Refundable Retention Amount With Client', value: utd.sdHeld },
+              { label: 'Refundable Hold Amount With Client', value: utd.withholdHeld },
+              { label: 'Balance Amount Including Refundable', value: utd.balanceIncludingRefundable },
             ]}
+            foot={`${utd.billCount} bills · ${utd.receiptCount} receipts`}
+            onOpen={open}
           />
         </div>
       </FadeUp>
 
-      {/* Plant breakdown (Client Admin only) */}
-      {showPlantBreakdown && summary.plantBreakdown.length > 0 && (
-        <FadeUp delay={0.45}>
-          <PlantBreakdownTable plants={summary.plantBreakdown} />
-        </FadeUp>
-      )}
-
-      {/* Detail modal */}
-      <BillingDetailModal
-        mode={detailMode}
-        onClose={() => setDetailMode(null)}
-        query={query ?? {}}
-      />
+      {modal}
     </div>
   );
 }

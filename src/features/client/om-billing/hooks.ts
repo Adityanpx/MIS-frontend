@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { clientApi, type Query } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
 import { qk } from '@/lib/query/keys';
-import type { OmBill, OmLedgerRow, OmPayment, OmSummary } from './types';
+import type { OmBill, OmDetail, OmLedgerRow, OmPayment, OmSummary } from './types';
 
 /* ------------------------------------------------------------------ queries */
 
@@ -44,6 +44,17 @@ export function useOmSummary(query: Query) {
     queryFn: () => clientApi.get<OmSummary>('/om-billing/summary', { query }),
     enabled: signedIn,
     staleTime: 30_000,
+  });
+}
+
+/** Plant-wise ledger, registers and outstanding bills: fetched only while a billing popup is open. */
+export function useOmDetail(query: Query, enabled: boolean) {
+  const signedIn = useClientAuth().status === 'authenticated';
+  return useQuery({
+    queryKey: qk.client.omDetail(query as Record<string, unknown>),
+    queryFn: () => clientApi.get<OmDetail>('/om-billing/detail', { query }),
+    enabled: signedIn && enabled,
+    staleTime: 15_000,
   });
 }
 

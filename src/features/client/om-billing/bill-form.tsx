@@ -11,14 +11,27 @@ import { Spinner } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
 import type { BillInput } from './hooks';
-import type { OmBill } from './types';
+import { fmtDate } from '@/lib/format';
+import type { OmBillFields } from './types';
 
 interface BillFormProps {
-  editing?: OmBill | null;
+  editing?: OmBillFields | null;
   onSuccess: () => void;
   onCancel: () => void;
   createMutation: { mutateAsync: (body: BillInput) => Promise<unknown>; isPending: boolean };
   patchMutation: { mutateAsync: (args: { id: string; body: Partial<Omit<BillInput, 'plantId'>> }) => Promise<unknown>; isPending: boolean };
+}
+
+/** YYYY-MM → [first day, last day] of that month. */
+function periodOf(ym: string): [string, string] {
+  const [y, m] = ym.split('-').map(Number) as [number, number];
+  return [`${ym}-01`, new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)];
+}
+
+function addDaysIso(iso: string, n: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
 }
 
 /** Generates YYYY-MM options for the last 24 months. */
@@ -42,6 +55,7 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
   const [plantId, setPlantId] = useState(editing?.plantId ?? plants[0]?.plantId ?? '');
   const [serviceMonth, setServiceMonth] = useState(editing?.serviceMonth ?? monthOptions()[0]?.value ?? '');
   const [submissionDate, setSubmissionDate] = useState<string | null>(editing?.submissionDate ?? null);
+  const [gstRate, setGstRate] = useState(editing ? String(Math.round(editing.gstRate * 10000) / 100) : '18');
   const [fixedCharge, setFixedCharge] = useState(editing ? String(editing.fixedCharge) : '');
   const [variableCharge, setVariableCharge] = useState(editing ? String(editing.variableCharge) : '');
   const [penaltyDeduction, setPenaltyDeduction] = useState(editing ? String(editing.penaltyDeduction) : '0');
@@ -58,9 +72,17 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
 
   // Live computed values
   const beforeGst = num(fixedCharge) + num(variableCharge);
-  const gstAmount = Math.round(beforeGst * 0.18 * 100) / 100;
+  const rate = Math.min(num(gstRate), 100) / 100;
+  const gstAmount = Math.round(beforeGst * rate * 100) / 100;
   const totalAmount = beforeGst + gstAmount;
   const certified = totalAmount - num(sdDeduction) - num(penaltyDeduction) - num(withholdDeduction) - num(statutoryDeduction) - num(otherDeduction) + num(withholdReleased);
+
+  const monthChoices = (() => {
+    const o = monthOptions();
+    return o.some((x) => x.value === serviceMonth) ? o : [{ value: serviceMonth, label: serviceMonth }, ...o];
+  })();
+  const servicePeriod = periodOf(serviceMonth);
+  const dueDate = submissionDate ? addDaysIso(submissionDate, 45) : null;
 
   async function save() {
     if (!plantId) return setError('Select a plant.');
@@ -70,7 +92,7 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
     try {
       if (editing) {
         await patchMutation.mutateAsync({ id: editing.id, body: {
-          serviceMonth, submissionDate, fixedCharge: num(fixedCharge), variableCharge: num(variableCharge),
+          serviceMonth, submissionDate, gstRate: rate, fixedCharge: num(fixedCharge), variableCharge: num(variableCharge),
           penaltyDeduction: num(penaltyDeduction), sdDeduction: num(sdDeduction),
           withholdDeduction: num(withholdDeduction), withholdReleased: num(withholdReleased),
           statutoryDeduction: num(statutoryDeduction), otherDeduction: num(otherDeduction),
@@ -78,7 +100,7 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
         }});
       } else {
         await createMutation.mutateAsync({
-          plantId, serviceMonth, submissionDate, fixedCharge: num(fixedCharge), variableCharge: num(variableCharge),
+          plantId, serviceMonth, submissionDate, gstRate: rate, fixedCharge: num(fixedCharge), variableCharge: num(variableCharge),
           penaltyDeduction: num(penaltyDeduction), sdDeduction: num(sdDeduction),
           withholdDeduction: num(withholdDeduction), withholdReleased: num(withholdReleased),
           statutoryDeduction: num(statutoryDeduction), otherDeduction: num(otherDeduction),
@@ -111,7 +133,7 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
         )}
 
         <Field label="Service month" required>
-          <Select value={serviceMonth} onValueChange={setServiceMonth} options={monthOptions()} />
+          <Select value={serviceMonth} onValueChange={setServiceMonth} options={monthChoices} />
         </Field>
 
         <Field label="Submission date" required>
@@ -124,6 +146,10 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
 
         <Field label="Variable charge (₹)">
           <Input inputMode="decimal" value={variableCharge} onChange={(e) => setVariableCharge(e.target.value)} placeholder="0.00" />
+        </Field>
+
+        <Field label="GST rate (%)" required>
+          <Input inputMode="decimal" value={gstRate} onChange={(e) => setGstRate(e.target.value)} placeholder="18" />
         </Field>
 
         <Field label="Penalty deduction (₹)">
@@ -157,13 +183,13 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
 
       {/* Live computed summary */}
       <div className="bg-canvas mt-4 rounded-lg p-3">
-        <div className="grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <span className="text-ink-500">Before GST:</span>{' '}
             <b className="text-ink-900">{fmtPre(beforeGst)}</b>
           </div>
           <div>
-            <span className="text-ink-500">GST (18%):</span>{' '}
+            <span className="text-ink-500">GST ({Math.round(rate * 10000) / 100}%):</span>{' '}
             <b className="text-ink-900">{fmtPre(gstAmount)}</b>
           </div>
           <div>
@@ -173,6 +199,14 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
           <div>
             <span className="text-ink-500">Certified:</span>{' '}
             <b className="text-success-600">{fmtPre(certified)}</b>
+          </div>
+          <div>
+            <span className="text-ink-500">Service period:</span>{' '}
+            <b className="text-ink-900">{fmtDate(servicePeriod[0])} to {fmtDate(servicePeriod[1])}</b>
+          </div>
+          <div>
+            <span className="text-ink-500">Payment due date (45 days after submission):</span>{' '}
+            <b className="text-ink-900">{dueDate ? fmtDate(dueDate) : '—'}</b>
           </div>
         </div>
       </div>
