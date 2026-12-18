@@ -37,6 +37,9 @@ export interface ComplianceRecord {
   notes: string | null;
   createdAt: string;
   updatedAt: string | null;
+  /** Only on the cross-plant list. */
+  plantId?: string;
+  plantName?: string;
 }
 export interface ComplianceDocument {
   id: string;
@@ -89,6 +92,43 @@ export interface ComplianceInput {
   expiry?: string;
   applicability: Applicability;
   notes?: string;
+}
+
+/** Every selected plant's records in one list (Client Admin overview). */
+export function useComplianceAcross(plantIds: string[]) {
+  const signedIn = useClientAuth().status === 'authenticated';
+  const key = [...plantIds].sort().join(',');
+  return useQuery({
+    queryKey: qk.client.complianceAcross(key),
+    queryFn: () => clientApi.get<ComplianceRecord[]>('/overview/compliance', { query: { plants: key || undefined } }),
+    enabled: signedIn && plantIds.length > 0,
+    staleTime: 30_000,
+  });
+}
+/** Add / edit / remove a record of any plant: the plant is given per call, so one modal can serve many plants. */
+export function useComplianceActions() {
+  const qc = useQueryClient();
+  const refresh = (plantId: string) => {
+    void qc.invalidateQueries({ queryKey: qk.client.compliance(plantId) });
+    void qc.invalidateQueries({ queryKey: ['c', 'compliance-across'] });
+  };
+  return {
+    create: useMutation({
+      mutationFn: ({ plantId, body }: { plantId: string; body: ComplianceInput }) =>
+        clientApi.post<ComplianceRecord>(`/plants/${plantId}/compliance`, body),
+      onSuccess: (_r, v) => refresh(v.plantId),
+    }),
+    patch: useMutation({
+      mutationFn: ({ plantId, id, body }: { plantId: string; id: string; body: Partial<ComplianceInput> }) =>
+        clientApi.patch<ComplianceRecord>(`/plants/${plantId}/compliance/${id}`, body),
+      onSuccess: (_r, v) => refresh(v.plantId),
+    }),
+    del: useMutation({
+      mutationFn: ({ plantId, id }: { plantId: string; id: string }) =>
+        clientApi.del(`/plants/${plantId}/compliance/${id}`),
+      onSuccess: (_r, v) => refresh(v.plantId),
+    }),
+  };
 }
 
 export function useCreateCompliance(plantId: string) {

@@ -17,6 +17,7 @@ import type { ActionItem, BillingCard, OverviewPlant } from '../engine-types';
 import { parseFilters, resolvePeriod, useAnalytics } from './analytics';
 import { OverviewFilterBar } from './filters';
 import { PortfolioSections } from './portfolio-sections';
+import { StatutoryComplianceAcross } from './statutory-compliance';
 import { BillingSummarySection } from '../om-billing/billing-summary';
 import { useOmSummary } from '../om-billing/hooks';
 import { GroupHead } from './cards';
@@ -277,6 +278,16 @@ export function OverviewView() {
       ) : (
         <div className={cn('transition-opacity duration-300', a.isPlaceholderData && 'opacity-60')}>
           <PortfolioSections f={f} plants={selected} from={period.from} to={period.to} dates={period.dates} />
+
+          {f.sections.includes('statutory') && (
+            <>
+              <GroupHead
+                title="Statutory Compliance"
+                text="Bank guarantee, insurance, consents and licences of the selected plants"
+              />
+              <StatutoryComplianceAcross plants={selected.map((p) => ({ plantId: p.plantId, name: p.name }))} />
+            </>
+          )}
 
           {f.sections.includes('billing') && (
             <>

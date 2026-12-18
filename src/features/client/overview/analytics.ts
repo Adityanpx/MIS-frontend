@@ -9,7 +9,7 @@ import { qk } from '@/lib/query/keys';
 
 /* ------------------------------------------------------------------ filters (all of them live in the URL) */
 export type PeriodKind = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
-export type SectionId = 'treated' | 'power' | 'biogas' | 'chemicals' | 'inlet' | 'outlet' | 'billing';
+export type SectionId = 'key' | 'quality' | 'chemicals' | 'staff' | 'safety' | 'expenses' | 'statutory' | 'billing';
 
 export const PERIOD_KINDS: Array<{ value: PeriodKind; label: string }> = [
   { value: 'daily', label: 'Daily' },
@@ -19,12 +19,13 @@ export const PERIOD_KINDS: Array<{ value: PeriodKind; label: string }> = [
   { value: 'custom', label: 'Custom range' },
 ];
 export const SECTIONS: Array<{ id: SectionId; label: string }> = [
-  { id: 'treated', label: 'Total Treated Volume' },
-  { id: 'power', label: 'Total Board Electricity Consumed' },
-  { id: 'biogas', label: 'Total Biogas Power Generated' },
-  { id: 'chemicals', label: 'Total Chemical Quantities Consumed' },
-  { id: 'inlet', label: 'Inlet Quality Parameters' },
-  { id: 'outlet', label: 'Outlet Quality Parameters' },
+  { id: 'key', label: 'Key Monitoring Parameters' },
+  { id: 'quality', label: 'Quality Control' },
+  { id: 'chemicals', label: 'Chemicals & Consumables' },
+  { id: 'staff', label: 'Staff Attendance' },
+  { id: 'safety', label: 'Safety Items' },
+  { id: 'expenses', label: 'Local Site Expenses' },
+  { id: 'statutory', label: 'Statutory Compliance' },
   { id: 'billing', label: 'Billing & Payment' },
 ];
 export const MONTH_NAMES = [
@@ -181,6 +182,7 @@ export interface PlantAnalytics {
   powerKwhPerM3?: number | null;
   ebStat?: { standard: number | null } | null;
   bgeStat?: { standard: number | null } | null;
+  dgStat?: { standard: number | null } | null;
   chemicals?: ChemStat[];
   inlet?: QualityStat[];
   outlet?: QualityStat[];
@@ -203,6 +205,8 @@ export interface DetailTable {
   columns: DetailColumn[];
   rows: DetailRow[];
   footer: DetailRow[];
+  /** Facts a card needs that are not cells (a safety item's standard, the expense alert limit, a staff category's code). */
+  meta?: Record<string, string | number | null>;
 }
 export interface OverviewDaily {
   from: string;

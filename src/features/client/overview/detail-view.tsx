@@ -16,7 +16,11 @@ import { useOverview } from '../engine-queries';
 import { dailyQueryOf, parseFilters, resolvePeriod, useDaily, type DetailTable, type SectionId } from './analytics';
 
 const TITLE: Record<string, string> = {
-  treated: 'Plant-wise daily Total Treated Volume',
+  treated: 'Plant-wise daily Sewage Inflow Volume',
+  dg: 'Plant-wise daily Diesel Generator Power Generation',
+  staff: 'Plant-wise daily staff attendance',
+  safety: 'Plant-wise daily safety items',
+  expense: 'Plant-wise daily local site expenses',
   power: 'Plant-wise daily Total Board Electricity Consumed',
   biogas: 'Plant-wise daily Total Biogas Power Generated',
   chemical: 'Plant-wise daily chemical consumption',
@@ -24,14 +28,15 @@ const TITLE: Record<string, string> = {
   outlet: 'Plant-wise daily outlet quality',
   plant: 'Plant report',
 };
-const KIND_OF: Record<SectionId, string> = {
-  treated: 'treated',
-  power: 'power',
-  biogas: 'biogas',
-  chemicals: 'chemical',
-  inlet: 'inlet',
-  outlet: 'outlet',
-  billing: 'billing',
+const KINDS_OF: Record<SectionId, string[]> = {
+  key: ['treated', 'power', 'dg', 'biogas'],
+  quality: ['inlet', 'outlet'],
+  chemicals: ['chemical'],
+  staff: ['staff'],
+  safety: ['safety'],
+  expenses: ['expense'],
+  statutory: [],
+  billing: [],
 };
 
 const cell = (v: string | number | null | undefined, decimals: number) =>
@@ -95,7 +100,7 @@ export function OverviewDetailView() {
 
   // the plant report shows exactly the sections that were selected on the overview
   const kinds = useMemo(
-    () => (kind === 'plant' ? [...new Set(f.sections.map((s) => KIND_OF[s]))] : [kind]),
+    () => (kind === 'plant' ? [...new Set(f.sections.flatMap((s) => KINDS_OF[s]))] : [kind]),
     [kind, f.sections],
   );
   const ids = useMemo(() => {

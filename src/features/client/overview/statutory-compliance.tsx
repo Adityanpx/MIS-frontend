@@ -18,10 +18,9 @@ import {
   complianceStatus,
   openComplianceDocument,
   useCompliance,
+  useComplianceAcross,
+  useComplianceActions,
   useComplianceDocuments,
-  useCreateCompliance,
-  useDeleteCompliance,
-  usePatchCompliance,
   useUploadComplianceDocument,
   type Applicability,
   type ComplianceInput,
@@ -43,7 +42,7 @@ function latestPerDocument(records: ComplianceRecord[]): ComplianceRecord[] {
   const stampOf = (r: ComplianceRecord) => r.updatedAt ?? r.validFrom ?? r.expiry ?? r.createdAt;
   const map = new Map<string, ComplianceRecord>();
   for (const r of records) {
-    const key = r.codeBase ?? r.document.toLowerCase();
+    const key = `${r.plantId ?? ''}|${r.codeBase ?? r.document.toLowerCase()}`;
     const prev = map.get(key);
     if (!prev || stampOf(r) >= stampOf(prev)) map.set(key, r);
   }
@@ -240,20 +239,23 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 export function ComplianceDetailModal({
   plantId,
+  plants,
   kind,
   records,
   onOpenChange,
 }: {
-  plantId: string;
+  /** One plant's tracker (plant-operator page). Leave out, and give `plants`, for the Client Admin's many-plant tracker. */
+  plantId?: string;
+  plants?: Array<{ plantId: string; name: string }>;
   kind: ComplianceKind | null;
   records: ComplianceRecord[];
   onOpenChange: (open: boolean) => void;
 }) {
   const label = COMPLIANCE_KINDS.find((k) => k.id === kind)?.label ?? '';
-  const create = useCreateCompliance(plantId);
-  const patch = usePatchCompliance(plantId);
-  const del = useDeleteCompliance(plantId);
+  const { create, patch, del } = useComplianceActions();
   const [editing, setEditing] = useState<string | null>(null); // 'new' | record id | null
+  const [target, setTarget] = useState<string>(plantId ?? plants?.[0]?.plantId ?? '');
+  const nameOf = (id: string | undefined) => plants?.find((p) => p.plantId === id)?.name;
   const [form, setForm] = useState<FormState>(BLANK_FORM);
   const [error, setError] = useState<string | null>(null);
   const set = (p: Partial<FormState>) => setForm((f) => ({ ...f, ...p }));
@@ -261,22 +263,25 @@ export function ComplianceDetailModal({
   const openAdd = () => {
     setError(null);
     setForm(BLANK_FORM);
+    setTarget(plantId ?? plants?.[0]?.plantId ?? '');
     setEditing('new');
   };
   const openEdit = (r: ComplianceRecord) => {
     setError(null);
     setForm(toForm(r));
+    setTarget(plantId ?? r.plantId ?? '');
     setEditing(r.id);
   };
   const sorted = [...records].sort((a, b) => (a.expiry ?? '9999') < (b.expiry ?? '9999') ? -1 : 1);
 
   async function save() {
     if (!kind || !form.document.trim()) return setError('Enter a document / policy name.');
+    if (!target) return setError('Choose the plant this record belongs to.');
     setError(null);
     try {
       const body = toInput(form);
-      if (editing === 'new') await create.mutateAsync({ ...body, kind });
-      else if (editing) await patch.mutateAsync({ id: editing, body });
+      if (editing === 'new') await create.mutateAsync({ plantId: target, body: { ...body, kind } });
+      else if (editing) await patch.mutateAsync({ plantId: target, id: editing, body });
       setEditing(null);
     } catch (e) {
       setError(errorMessage(e));
@@ -318,6 +323,11 @@ export function ComplianceDetailModal({
                   <Badge tone="outline" size="sm">
                     {r.copyType}
                   </Badge>
+                  {!plantId && (r.plantName ?? nameOf(r.plantId)) && (
+                    <Badge tone="neutral" size="sm">
+                      {r.plantName ?? nameOf(r.plantId)}
+                    </Badge>
+                  )}
                   {r.codeNo && (
                     <Badge tone="brand" size="sm">
                       {r.codeNo}
@@ -336,7 +346,8 @@ export function ComplianceDetailModal({
                   size="sm"
                   disabled={del.isPending}
                   onClick={() => {
-                    if (confirm(`Remove ${r.document}? This cannot be undone.`)) del.mutate(r.id);
+                    if (confirm(`Remove ${r.document}? This cannot be undone.`))
+                      del.mutate({ plantId: plantId ?? r.plantId ?? target, id: r.id });
                   }}
                 >
                   <Trash2 className="size-3.5" />
@@ -353,7 +364,7 @@ export function ComplianceDetailModal({
               {isInsurance && <Row label="Sum assured">{fmtMoney(r.sumAssuredValue)}</Row>}
             </div>
             {r.notes && <p className="text-ink-500 mt-2 text-xs">{r.notes}</p>}
-            <RecordDocuments plantId={plantId} recordId={r.id} />
+            <RecordDocuments plantId={plantId ?? r.plantId ?? target} recordId={r.id} />
           </div>
         ))}
 
@@ -364,6 +375,16 @@ export function ComplianceDetailModal({
             </h4>
             {error && <p className="text-danger-600 mb-2 text-xs font-medium">{error}</p>}
             <div className="grid gap-2.5 sm:grid-cols-2">
+              {!plantId && plants && (
+                <Field label="Plant" required className="sm:col-span-2">
+                  <Select
+                    value={target}
+                    onValueChange={setTarget}
+                    disabled={editing !== 'new'}
+                    options={plants.map((p) => ({ value: p.plantId, label: p.name }))}
+                  />
+                </Field>
+              )}
               <Field label="Copy type" required>
                 <Select
                   value={form.copyType}
@@ -490,6 +511,37 @@ export function StatutoryComplianceSection({ plantId }: { plantId: string }) {
       </div>
       <ComplianceDetailModal
         plantId={plantId}
+        kind={openKind}
+        records={openKind ? byKind(openKind) : []}
+        onOpenChange={(o) => !o && setOpenKind(null)}
+      />
+    </>
+  );
+}
+
+/** Client Admin: the same six cards, counting the latest documents of every selected plant. */
+export function StatutoryComplianceAcross({ plants }: { plants: Array<{ plantId: string; name: string }> }) {
+  const q = useComplianceAcross(plants.map((p) => p.plantId));
+  const [openKind, setOpenKind] = useState<ComplianceKind | null>(null);
+  const records = q.data ?? [];
+  const byKind = (k: ComplianceKind) => records.filter((r) => r.kind === k);
+
+  if (q.isLoading) return <Skeleton className="rounded-card h-40" />;
+  if (q.isError) {
+    return (
+      <EmptyState icon={<ClipboardList />} title="Could not load compliance records" description={errorMessage(q.error)} />
+    );
+  }
+
+  return (
+    <>
+      <div className={cn('grid gap-3 sm:grid-cols-2 xl:grid-cols-3')}>
+        {COMPLIANCE_KINDS.map((k) => (
+          <KindCard key={k.id} label={k.label} records={byKind(k.id)} onOpen={() => setOpenKind(k.id)} />
+        ))}
+      </div>
+      <ComplianceDetailModal
+        plants={plants}
         kind={openKind}
         records={openKind ? byKind(openKind) : []}
         onOpenChange={(o) => !o && setOpenKind(null)}
