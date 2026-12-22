@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { clientApi, type Query } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
 import { qk } from '@/lib/query/keys';
-import type { OmBill, OmDetail, OmLedgerRow, OmPayment, OmSummary } from './types';
+import type { OmBill, OmCategory, OmDetail, OmLedgerRow, OmPayment, OmSummary } from './types';
 
 /* ------------------------------------------------------------------ queries */
 
@@ -72,7 +72,9 @@ export function useOmLedger(query: Query) {
 
 export type BillInput = {
   plantId: string;
-  serviceMonth: string;
+  category: OmCategory;
+  serviceFrom: string;
+  serviceTo: string;
   submissionDate: string;
   fixedCharge: number;
   variableCharge: number;
@@ -83,11 +85,13 @@ export type BillInput = {
   withholdReleased?: number;
   statutoryDeduction?: number;
   otherDeduction?: number;
+  shortCertified?: number;
   notes?: string;
 };
 
 export type PaymentInput = {
   plantId: string;
+  category: OmCategory;
   paymentDate: string;
   amount: number;
   reference?: string;

@@ -8,10 +8,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/misc';
-import { fmtDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { BillingDetailModal, type AgingBucket, type DetailMode } from './billing-detail-modal';
-import { rupee } from './money';
+import { billDate, rupee } from './money';
 import type { OmSummary } from './types';
 
 /* ------------------------------------------------------------------ aging blocks (all open a plant-wise popup) */
@@ -125,7 +124,7 @@ function BillingCard({
 
       <div className="border-line text-ink-400 mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[11px]">
         <span>{foot}</span>
-        <span>Open Credit · Debit · Balance details</span>
+        <span>Open ledger and registers</span>
       </div>
     </Card>
   );
@@ -186,8 +185,7 @@ export function BillingSummarySection({
   const { aging, selectedPeriod: sp, upToDate: utd } = summary;
   const gst = summary.gstRates.length ? `${summary.gstRates.map((v) => `${v}%`).join(' / ')} GST` : 'GST';
   const gstAmount = `GST Amount · ${gst}`;
-  const end = fmtDate(summary.asOf);
-  const open = () => setMode({ kind: 'ledger' });
+  const end = billDate(summary.asOf);
 
   return (
     <div className="space-y-4">
@@ -229,38 +227,38 @@ export function BillingSummarySection({
         <div className="grid items-start gap-3 lg:grid-cols-2">
           <BillingCard
             title="Selected Period Billing & Payment"
-            subtitle={`Reporting period · ${summary.from ? `${fmtDate(summary.from)} to ` : ''}${end}`}
+            subtitle={`Reporting period · ${summary.from ? `${billDate(summary.from)} to ` : ''}${end}`}
             gst={gst}
             total={sp.totalBilled}
             stats={[
               { label: 'Total Bill Amount Including GST', value: sp.totalBilled },
               { label: gstAmount, value: sp.gstAmount },
               { label: 'Certified amount', value: sp.certified },
-              { label: 'Bill Amount After Deduction', value: sp.afterDeduction },
-              { label: 'Client Payment Received Amount', value: sp.received },
+              { label: 'Net Payable Amount After Total Deductions', value: sp.netPayable },
+              { label: 'Total Payment Received From Client', value: sp.received },
               { label: 'Opening balance at period start', value: sp.openingBalance },
               { label: 'Balance at period end', value: sp.closingBalance },
             ]}
             foot={`${sp.billCount} bills · ${sp.receiptCount} receipts`}
-            onOpen={open}
+            onOpen={() => setMode({ kind: 'ledger', scope: 'period' })}
           />
           <BillingCard
             title="Up-to-date Billing & Payment"
-            subtitle={`From ${utd.from ? fmtDate(utd.from) : '—'} to ${end}`}
+            subtitle={`From ${billDate(utd.from)} to ${end}`}
             gst={gst}
             total={utd.totalBilled}
             stats={[
               { label: 'Total Bill Amount Including GST', value: utd.totalBilled },
               { label: gstAmount, value: utd.gstAmount },
-              { label: 'Client Payment Received Amount', value: utd.received },
-              { label: 'Bill Amount After Deduction', value: utd.afterDeduction },
-              { label: 'Balance before refundable', value: utd.balanceBeforeRefundable, highlight: true },
-              { label: 'Refundable Retention Amount With Client', value: utd.sdHeld },
-              { label: 'Refundable Hold Amount With Client', value: utd.withholdHeld },
-              { label: 'Balance Amount Including Refundable', value: utd.balanceIncludingRefundable },
+              { label: 'Total Payment Received From Client', value: utd.received },
+              { label: 'Net Payable Amount After Total Deductions', value: utd.netPayable },
+              { label: 'Balance Amount Without Refundable', value: utd.balanceBeforeRefundable, highlight: true },
+              { label: 'Total Refundable Amount Pending With Client', value: utd.refundableHeld },
+              { label: 'Total Refundable Hold Amount Pending With Client', value: utd.withholdHeld },
+              { label: 'Total Balance Amount With Total Refundable Amount', value: utd.balanceIncludingRefundable },
             ]}
             foot={`${utd.billCount} bills · ${utd.receiptCount} receipts`}
-            onOpen={open}
+            onOpen={() => setMode({ kind: 'ledger', scope: 'upto' })}
           />
         </div>
       </FadeUp>

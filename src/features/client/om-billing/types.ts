@@ -1,8 +1,15 @@
 /* ------------------------------------------------------------------ Bill */
+export type OmCategory = 'O&M' | 'PV' | 'SD-CLAIM';
+export const OM_CATEGORIES: OmCategory[] = ['O&M', 'PV', 'SD-CLAIM'];
+
 export interface OmBill {
   id: string;
   plantId: string;
+  category: OmCategory;
+  /** YYYY-MM of serviceFrom. */
   serviceMonth: string;
+  serviceFrom: string;
+  serviceTo: string;
   submissionDate: string;
   dueDate: string;
   fixedCharge: number;
@@ -17,6 +24,8 @@ export interface OmBill {
   withholdReleased: number;
   statutoryDeduction: number;
   otherDeduction: number;
+  /** Net payable the client did not certify. */
+  shortCertified: number;
   certifiedAmount: number;
   notes: string | null;
   createdAt: string;
@@ -27,6 +36,7 @@ export interface OmBill {
 export interface OmPayment {
   id: string;
   plantId: string;
+  category: OmCategory;
   paymentDate: string;
   amount: number;
   reference: string | null;
@@ -57,7 +67,7 @@ export interface OmSummary {
     totalBilled: number;
     gstAmount: number;
     certified: number;
-    afterDeduction: number;
+    netPayable: number;
     received: number;
     openingBalance: number;
     closingBalance: number;
@@ -69,9 +79,9 @@ export interface OmSummary {
     totalBilled: number;
     gstAmount: number;
     received: number;
-    afterDeduction: number;
+    netPayable: number;
     balanceBeforeRefundable: number;
-    sdHeld: number;
+    refundableHeld: number;
     withholdHeld: number;
     balanceIncludingRefundable: number;
     billCount: number;
@@ -84,27 +94,76 @@ export interface OmSummary {
 export type OmBillFields = Omit<OmBill, 'createdAt' | 'updatedAt'>;
 export type OmPaymentFields = Omit<OmPayment, 'createdAt' | 'updatedAt'>;
 
-export interface OmDetailLedgerRow {
+/** One row of the ACCOUNT LEDGER worksheet. Bill-only fields are null on payment rows. */
+export interface OmLedgerSheetRow {
+  id: string;
   kind: 'bill' | 'payment';
+  /** Submission date (bill) or payment date (payment): what the period filter looks at. */
+  date: string;
+  entry: 'Billing' | 'Payment';
+  category: OmCategory;
+  submission: string | null;
+  month: string | null;
+  from: string | null;
+  to: string | null;
+  fixed: number | null;
+  variable: number | null;
+  before: number | null;
+  rate: number | null;
+  gst: number | null;
+  afterGst: number | null;
+  statutory: number | null;
+  sd: number | null;
+  penalty: number | null;
+  withhold: number | null;
+  deductions: number | null;
+  released: number | null;
+  net: number | null;
+  certified: number | null;
+  short: number | null;
+  paid: number | null;
+  paymentDate: string | null;
+  /** Running figures after this row. */
+  balance: number;
+  retention: number;
+  hold: number;
+  after: number;
+}
+
+export interface OmBillingRegisterRow {
   id: string;
   date: string;
-  description: string;
-  billed: number | null;
-  received: number | null;
+  entry: 'Billing';
+  category: OmCategory;
+  submission: string;
+  month: string;
+  from: string;
+  to: string;
+  fixed: number;
+  variable: number;
+  before: number;
+  rate: number;
+  gst: number;
+  afterGst: number;
   balance: number;
 }
 
+export interface OmPaymentRegisterRow {
+  id: string;
+  date: string;
+  entry: 'Payment';
+  paymentDate: string;
+  paid: number;
+  total: number;
+}
+
 export interface OmDetailBill extends OmBillFields {
-  beforeGst: number;
-  serviceFrom: string;
-  serviceTo: string;
   serial: number;
-  trackerBalance: number;
+  netPayable: number;
 }
 
 export interface OmDetailPayment extends OmPaymentFields {
   serial: number;
-  trackerBalance: number;
 }
 
 export interface OmOutstandingRow {
@@ -134,27 +193,15 @@ export interface OmPlantDetail {
   plantCode: string;
   plantType: string;
   capacityMld: number;
-  ledger: OmDetailLedgerRow[];
+  totals: { period: OmSummary['selectedPeriod'] };
+  /** Everything up to the period end, oldest first; the screen hides rows before the period start. */
+  ledger: OmLedgerSheetRow[];
+  billingRegister: OmBillingRegisterRow[];
+  paymentRegister: OmPaymentRegisterRow[];
   bills: OmDetailBill[];
   payments: OmDetailPayment[];
   outstanding: OmOutstandingRow[];
   unbilled: OmUnbilledRow[];
-  billTotals: {
-    fixedCharge: number;
-    variableCharge: number;
-    beforeGst: number;
-    gstAmount: number;
-    totalAmount: number;
-    sdDeduction: number;
-    penaltyDeduction: number;
-    withholdDeduction: number;
-    withholdReleased: number;
-    statutoryDeduction: number;
-    otherDeduction: number;
-    certifiedAmount: number;
-    balance: number;
-  };
-  paymentTotals: { amount: number; balance: number };
 }
 
 export interface OmDetail {

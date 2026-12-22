@@ -5,13 +5,13 @@ import { DateField } from '@/components/date/date-field';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
-import { Input, Textarea } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
 import type { PaymentInput } from './hooks';
-import type { OmPaymentFields } from './types';
+import { OM_CATEGORIES, type OmCategory, type OmPaymentFields } from './types';
 
 interface PaymentFormProps {
   editing?: OmPaymentFields | null;
@@ -27,10 +27,10 @@ export function PaymentForm({ editing, onSuccess, onCancel, createMutation, patc
   const isCA = !!profile?.user.isClientAdmin;
 
   const [plantId, setPlantId] = useState(editing?.plantId ?? plants[0]?.plantId ?? '');
+  const [category, setCategory] = useState<OmCategory>(editing?.category ?? 'O&M');
   const [paymentDate, setPaymentDate] = useState<string | null>(editing?.paymentDate ?? null);
   const [amount, setAmount] = useState(editing ? String(editing.amount) : '');
   const [reference, setReference] = useState(editing?.reference ?? '');
-  const [notes, setNotes] = useState(editing?.notes ?? '');
   const [error, setError] = useState<string | null>(null);
 
   const busy = createMutation.isPending || patchMutation.isPending;
@@ -44,15 +44,13 @@ export function PaymentForm({ editing, onSuccess, onCancel, createMutation, patc
     try {
       if (editing) {
         await patchMutation.mutateAsync({ id: editing.id, body: {
-          paymentDate, amount: amt,
+          category, paymentDate, amount: amt,
           reference: reference.trim() || undefined,
-          notes: notes.trim() || undefined,
         }});
       } else {
         await createMutation.mutateAsync({
-          plantId, paymentDate, amount: amt,
+          plantId, category, paymentDate, amount: amt,
           reference: reference.trim() || undefined,
-          notes: notes.trim() || undefined,
         });
       }
       onSuccess();
@@ -63,7 +61,6 @@ export function PaymentForm({ editing, onSuccess, onCancel, createMutation, patc
 
   return (
     <Card className="border-dashed p-5">
-      <h3 className="text-ink-900 mb-3 text-sm font-semibold">{editing ? 'Edit Payment' : 'New Payment'}</h3>
       {error && <p className="text-danger-600 mb-3 text-xs font-medium">{error}</p>}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -77,20 +74,20 @@ export function PaymentForm({ editing, onSuccess, onCancel, createMutation, patc
           </Field>
         )}
 
-        <Field label="Payment date" required>
+        <Field label="Bill Category" required>
+          <Select value={category} onValueChange={(v) => setCategory(v as OmCategory)} options={OM_CATEGORIES.map((c) => ({ value: c, label: c }))} />
+        </Field>
+
+        <Field label="Payment Date" required>
           <DateField value={paymentDate} onChange={setPaymentDate} />
         </Field>
 
-        <Field label="Amount (₹)" required>
+        <Field label="Amount Received (₹)" required>
           <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
         </Field>
 
-        <Field label="Reference (UTR / cheque no)">
-          <Input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={200} placeholder="e.g. NEFT123456" />
-        </Field>
-
-        <Field label="Notes" className="sm:col-span-2 lg:col-span-3">
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={2} />
+        <Field label="Receipt / Reference" className="sm:col-span-2 lg:col-span-3">
+          <Input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={200} placeholder="Optional receipt number or reference" />
         </Field>
       </div>
 
@@ -98,7 +95,7 @@ export function PaymentForm({ editing, onSuccess, onCancel, createMutation, patc
         <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
         <Button type="button" onClick={() => void save()} disabled={busy}>
           {busy && <Spinner className="size-4" />}
-          {editing ? 'Save Changes' : 'Record Payment'}
+          {editing ? 'Save Payment Changes' : 'Save Payment Entry'}
         </Button>
       </div>
     </Card>

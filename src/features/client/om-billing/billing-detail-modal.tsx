@@ -1,18 +1,18 @@
 'use client';
 
 import * as D from '@radix-ui/react-dialog';
-import { Download, Factory, FileDown, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Factory, FileDown, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useRef, type ReactNode } from 'react';
 import { EASE_OUT } from '@/components/motion/primitives';
 import { Button } from '@/components/ui/button';
 import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
-import { fmtDate, fmtNum } from '@/lib/format';
+import { fmtNum } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { BillForm } from './bill-form';
 import { useCreateOmBill, useCreateOmPayment, useOmDetail, usePatchOmBill, usePatchOmPayment } from './hooks';
-import { monthName, percentOf, rupee } from './money';
+import { billDate, billMonth, monthName, percentOf, rupee } from './money';
 import { PaymentForm } from './payment-form';
 import type { OmBillFields, OmDetail, OmPaymentFields, OmPlantDetail } from './types';
 
@@ -28,9 +28,12 @@ export type AgingBucket =
   | 'overdue_271_365'
   | 'overdue_beyond_365';
 
+/** 'period' = only the selected reporting period (with an opening-balance row); 'upto' = everything up to the end date. */
+export type LedgerScope = 'period' | 'upto';
+
 /** What the popup shows: a plant-wise ledger, one aging block, or the bill / payment entry form. */
 export type DetailMode =
-  | { kind: 'ledger' }
+  | { kind: 'ledger'; scope: LedgerScope }
   | { kind: 'aging'; bucket: AgingBucket }
   | { kind: 'bill'; bill: OmBillFields | null }
   | { kind: 'payment'; payment: OmPaymentFields | null }
@@ -103,10 +106,6 @@ function Total({ children, className }: { children?: ReactNode; className?: stri
   );
 }
 
-function SubHead({ children }: { children: ReactNode }) {
-  return <h3 className="text-brand-600 mt-5 mb-2 text-sm font-semibold first:mt-0">{children}</h3>;
-}
-
 function PlantSection({ plant, children }: { plant: OmPlantDetail; children: ReactNode }) {
   return (
     <section className="border-line bg-surface rounded-2xl border p-4">
@@ -124,187 +123,279 @@ const EditButton = ({ onClick }: { onClick: () => void }) => (
   </Button>
 );
 
-/* ------------------------------------------------------------------ ledger popup */
+/* ------------------------------------------------------------------ ledger popup: the client's three worksheets */
+
+type Kind = 'entry' | 'text' | 'date' | 'month' | 'money' | 'rate' | 'balance' | 'spacer';
+interface Col {
+  label: string;
+  key: string;
+  kind: Kind;
+}
+const col = (label: string, key: string, kind: Kind): Col => ({ label, key, kind });
+const SPACER: Col = col('', 'spacer', 'spacer');
+
+// Headings are the client's own, typos included ("Befor", "Penaly", "Withold", "Relesed").
+const LEDGER_COLS: Col[] = [
+  col('Entry Type', 'entry', 'entry'),
+  col('Bill Category', 'category', 'text'),
+  col('Bill Submission Date', 'submission', 'date'),
+  col('Bill Month', 'month', 'month'),
+  col('Bill From Date', 'from', 'date'),
+  col('Bill Up To Date', 'to', 'date'),
+  col('Bill Fixed Amount', 'fixed', 'money'),
+  col('Bill Variable Amount', 'variable', 'money'),
+  col('Bill Amount Befor GST', 'before', 'money'),
+  col('Bill GST %', 'rate', 'rate'),
+  col('Bill GST Amount', 'gst', 'money'),
+  col('Bill Amount After GST', 'afterGst', 'money'),
+  col('Statutory Deduction Amount', 'statutory', 'money'),
+  col('SD/Retain Deduction Amount', 'sd', 'money'),
+  col('Penaly Deduction Amount', 'penalty', 'money'),
+  col('Withold Deduction Amount', 'withhold', 'money'),
+  col('Total Deduction Amount', 'deductions', 'money'),
+  col('Withold Relesed Amount', 'released', 'money'),
+  col('Net Payable Amount', 'net', 'money'),
+  col('Client Certified Amount', 'certified', 'money'),
+  col('Short Certified Amount', 'short', 'money'),
+  col('Client Paid Amount', 'paid', 'money'),
+  col('Client Payment Date', 'paymentDate', 'date'),
+  col('Balance Before Refundable', 'balance', 'balance'),
+  SPACER,
+  col('SD/Retain Refundable Amount', 'retention', 'balance'),
+  col('Withold Refundable Amount', 'hold', 'balance'),
+  col('Balance After Refundable', 'after', 'balance'),
+];
+
+const BILLING_COLS: Col[] = [
+  col('Entry Type', 'entry', 'entry'),
+  col('Bill Category', 'category', 'text'),
+  col('Bill Submission Date', 'submission', 'date'),
+  col('Bill Month', 'month', 'month'),
+  col('Bill From Date', 'from', 'date'),
+  col('Bill Up To Date', 'to', 'date'),
+  col('Bill Fixed Amount', 'fixed', 'money'),
+  col('Bill Variable Amount', 'variable', 'money'),
+  col('Bill Amount Befor GST', 'before', 'money'),
+  col('Bill GST %', 'rate', 'rate'),
+  col('Bill GST Amount', 'gst', 'money'),
+  col('Bill Amount After GST', 'afterGst', 'money'),
+  col('Balance Before Refundable', 'balance', 'balance'),
+];
+
+const PAYMENT_COLS: Col[] = [
+  col('Entry Type', 'entry', 'entry'),
+  col('Client Payment Date', 'paymentDate', 'date'),
+  col('Client Paid Amount', 'paid', 'money'),
+  col('Total Paid Amount', 'total', 'balance'),
+];
+
+function cellText(kind: Kind, v: unknown): string {
+  if (v === null || v === undefined || v === '') return '';
+  switch (kind) {
+    case 'date':
+      return billDate(String(v));
+    case 'month':
+      return billMonth(String(v));
+    case 'money':
+    case 'balance':
+      return rupee(Number(v));
+    case 'rate':
+      return `${percentOf(Number(v))}%`;
+    default:
+      return String(v);
+  }
+}
+
+const BALANCE_TD = 'bg-brand-50 text-brand-700 font-semibold';
+
+/** One worksheet: the client's columns, an opening-balance row, the entries, left/right scroll arrows. */
+function Sheet<R extends { id: string; entry: string }>({
+  title,
+  cols,
+  rows,
+  opening,
+  openingDate,
+  onEdit,
+}: {
+  title: string;
+  cols: Col[];
+  rows: R[];
+  /** Amounts shown in the Opening Balance row, by column key. */
+  opening: Record<string, number>;
+  /** Period start, shown beside "Opening Balance" in period view. */
+  openingDate: string | null;
+  onEdit: (row: R) => void;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const scroll = (dir: -1 | 1) =>
+    scroller.current?.scrollBy({ left: dir * Math.max(240, scroller.current.clientWidth * 0.75), behavior: 'smooth' });
+  return (
+    <section className="border-line bg-surface rounded-2xl border p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-ink-900 text-sm font-bold tracking-wide uppercase">{title}</h3>
+        <div className="text-ink-500 flex items-center gap-2 text-xs" data-no-export>
+          <span>{cols.length} worksheet columns</span>
+          <Button variant="secondary" size="sm" aria-label={`Scroll ${title} left`} onClick={() => scroll(-1)}>
+            <ChevronLeft />
+          </Button>
+          <Button variant="secondary" size="sm" aria-label={`Scroll ${title} right`} onClick={() => scroll(1)}>
+            <ChevronRight />
+          </Button>
+        </div>
+      </div>
+      <div
+        ref={scroller}
+        tabIndex={0}
+        role="region"
+        aria-label={`${title} columns, scroll horizontally`}
+        className="border-line scrollbar-thin overflow-x-auto rounded-xl border"
+      >
+        <table className="w-max min-w-full border-separate border-spacing-0">
+          <thead>
+            <tr>
+              {cols.map((c, i) =>
+                c.kind === 'spacer' ? (
+                  <th key={`${c.key}-${i}`} className="bg-canvas w-4 min-w-4 p-0" aria-hidden />
+                ) : (
+                  <Th key={c.key}>{c.label}</Th>
+                ),
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="bg-brand-50/60">
+              <th scope="row" className="text-ink-700 px-3 py-2.5 text-left text-xs font-semibold whitespace-nowrap">
+                Opening Balance
+                {openingDate && <small className="text-ink-500 ml-1 font-normal">· {billDate(openingDate)}</small>}
+              </th>
+              {cols.slice(1).map((c, i) =>
+                c.kind === 'spacer' ? (
+                  <td key={`${c.key}-${i}`} className="bg-canvas w-4 min-w-4 p-0" />
+                ) : (
+                  <Td key={c.key} right className={cn(c.key in opening && BALANCE_TD)}>
+                    {c.key in opening ? rupee(opening[c.key]) : ''}
+                  </Td>
+                ),
+              )}
+            </tr>
+            {rows.length === 0 && (
+              <tr>
+                <Td colSpan={cols.length} className="text-ink-400 py-6 text-center">
+                  No entries in this period.
+                </Td>
+              </tr>
+            )}
+            {rows.map((r) => (
+              <tr key={r.id} className={ROW}>
+                {cols.map((c, i) => {
+                  if (c.kind === 'spacer') return <td key={`${c.key}-${i}`} className="bg-canvas w-4 min-w-4 p-0" />;
+                  const v = (r as unknown as Record<string, unknown>)[c.key];
+                  if (c.kind === 'entry')
+                    return (
+                      <Td key={c.key}>
+                        <Button variant="secondary" size="sm" title={`Edit ${r.entry}`} onClick={() => onEdit(r)}>
+                          {r.entry}
+                        </Button>
+                      </Td>
+                    );
+                  const numeric = c.kind === 'money' || c.kind === 'balance' || c.kind === 'rate';
+                  return (
+                    <Td key={c.key} right={numeric} className={cn(c.kind === 'balance' && BALANCE_TD)}>
+                      {cellText(c.kind, v)}
+                    </Td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function PeriodTile({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="border-line bg-surface rounded-xl border p-4">
+      <span className="text-ink-500 block text-xs font-medium">{label}</span>
+      <b className="text-ink-900 tabular mt-1 block text-lg font-semibold">{rupee(value)}</b>
+    </div>
+  );
+}
 
 function LedgerBody({
   data,
+  scope,
   onMode,
 }: {
   data: OmDetail;
+  scope: LedgerScope;
   onMode: (m: DetailMode) => void;
 }) {
+  const from = scope === 'period' ? data.from : null;
+  const inPeriod = <R extends { date: string }>(rows: R[]) => (from ? rows.filter((r) => r.date >= from) : rows);
+  /** The last row before the period start carries the running figures at the start of the period. */
+  const before = <R extends { date: string }>(rows: R[]): R | undefined =>
+    from ? [...rows].reverse().find((r) => r.date < from) : undefined;
+
   return (
     <div className="space-y-4">
-      {data.plants.map((p) => (
-        <PlantSection key={p.plantId} plant={p}>
-          <SubHead>Account statement · Credit, Debit &amp; Balance</SubHead>
-          <TableBox>
-            <thead>
-              <tr>
-                <Th>Date</Th>
-                <Th>Description</Th>
-                <Th right>Billing Done</Th>
-                <Th right>Payment Received</Th>
-                <Th right>Balance</Th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr className={ROW}>
-                <Td>—</Td>
-                <Td>Opening balance</Td>
-                <Td />
-                <Td />
-                <Td right>{rupee(0)}</Td>
-              </tr>
-              {p.ledger.map((r) => (
-                <tr key={`${r.kind}-${r.id}`} className={ROW}>
-                  <Td>{fmtDate(r.date)}</Td>
-                  <Td>{r.description}</Td>
-                  <Td right>{r.billed === null ? '—' : rupee(r.billed)}</Td>
-                  <Td right>{r.received === null ? '—' : rupee(r.received)}</Td>
-                  <Td right>{rupee(r.balance)}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </TableBox>
-
-          <SubHead>Monthly bill register</SubHead>
-          <TableBox>
-            <thead>
-              <tr>
-                <Th>Plant · Bill No</Th>
-                <Th>Billing Month</Th>
-                <Th>Service Period</Th>
-                <Th>Submission Date</Th>
-                <Th right>Fixed</Th>
-                <Th right>Variable</Th>
-                <Th right>Before GST</Th>
-                <Th right>GST Rate</Th>
-                <Th right>GST Amount</Th>
-                <Th right>Total Bill Amount Including GST</Th>
-                <Th right>SD Deduction</Th>
-                <Th right>Penalty</Th>
-                <Th right>Withhold</Th>
-                <Th right>Withhold Released</Th>
-                <Th right>Statutory Deduction</Th>
-                <Th right>Other Deduction</Th>
-                <Th right>Certified Amount</Th>
-                <Th>Due Date</Th>
-                <Th right>Tracker Balance</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody>
-              {p.bills.length === 0 && (
-                <tr>
-                  <Td colSpan={20} className="text-ink-400 py-6 text-center">
-                    No bill entries through selected period end.
-                  </Td>
-                </tr>
-              )}
-              {p.bills.map((b) => (
-                <tr key={b.id} className={ROW}>
-                  <Td>
-                    {p.plantCode} · {b.serial}
-                  </Td>
-                  <Td>{monthName(b.serviceMonth)}</Td>
-                  <Td>
-                    {fmtDate(b.serviceFrom)} to {fmtDate(b.serviceTo)}
-                  </Td>
-                  <Td>{fmtDate(b.submissionDate)}</Td>
-                  <Td right>{rupee(b.fixedCharge)}</Td>
-                  <Td right>{rupee(b.variableCharge)}</Td>
-                  <Td right>{rupee(b.beforeGst)}</Td>
-                  <Td right>{percentOf(b.gstRate)}%</Td>
-                  <Td right>{rupee(b.gstAmount)}</Td>
-                  <Td right>{rupee(b.totalAmount)}</Td>
-                  <Td right>{rupee(b.sdDeduction)}</Td>
-                  <Td right>{rupee(b.penaltyDeduction)}</Td>
-                  <Td right>{rupee(b.withholdDeduction)}</Td>
-                  <Td right>{rupee(b.withholdReleased)}</Td>
-                  <Td right>{rupee(b.statutoryDeduction)}</Td>
-                  <Td right>{rupee(b.otherDeduction)}</Td>
-                  <Td right>{rupee(b.certifiedAmount)}</Td>
-                  <Td>{fmtDate(b.dueDate)}</Td>
-                  <Td right>{rupee(b.trackerBalance)}</Td>
-                  <Td>
-                    <EditButton onClick={() => onMode({ kind: 'bill', bill: b })} />
-                  </Td>
-                </tr>
-              ))}
-              {p.bills.length > 0 && (
-                <tr>
-                  <Total className="text-left">Project-to-date totals</Total>
-                  <Total />
-                  <Total />
-                  <Total />
-                  <Total className="text-right">{rupee(p.billTotals.fixedCharge)}</Total>
-                  <Total className="text-right">{rupee(p.billTotals.variableCharge)}</Total>
-                  <Total className="text-right">{rupee(p.billTotals.beforeGst)}</Total>
-                  <Total />
-                  <Total className="text-right">{rupee(p.billTotals.gstAmount)}</Total>
-                  <Total className="text-right">{rupee(p.billTotals.totalAmount)}</Total>
-                  <Total className="text-right">{rupee(p.billTotals.sdDeduction)}</Total>
-                  <Total className="text-right">{rupee(p.billTotals.penaltyDeduction)}</Total>
-                  <Total className="text-right">{rupee(p.billTotals.withholdDeduction)}</Total>
-                  <Total className="text-right">{rupee(p.billTotals.withholdReleased)}</Total>
-                  <Total className="text-right">{rupee(p.billTotals.statutoryDeduction)}</Total>
-                  <Total className="text-right">{rupee(p.billTotals.otherDeduction)}</Total>
-                  <Total className="text-right">{rupee(p.billTotals.certifiedAmount)}</Total>
-                  <Total />
-                  <Total className="text-right">{rupee(p.billTotals.balance)}</Total>
-                  <Total />
-                </tr>
-              )}
-            </tbody>
-          </TableBox>
-
-          <SubHead>Client payment register</SubHead>
-          <TableBox>
-            <thead>
-              <tr>
-                <Th>Plant · Receipt No</Th>
-                <Th>Payment Date</Th>
-                <Th right>Amount Received</Th>
-                <Th>Reference</Th>
-                <Th right>Tracker Balance</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody>
-              {p.payments.length === 0 && (
-                <tr>
-                  <Td colSpan={6} className="text-ink-400 py-6 text-center">No receipts through selected period end.</Td>
-                </tr>
-              )}
-              {p.payments.map((y) => (
-                <tr key={y.id} className={ROW}>
-                  <Td>
-                    {p.plantCode} · {y.serial}
-                  </Td>
-                  <Td>{fmtDate(y.paymentDate)}</Td>
-                  <Td right>{rupee(y.amount)}</Td>
-                  <Td>{y.reference || '—'}</Td>
-                  <Td right>{rupee(y.trackerBalance)}</Td>
-                  <Td>
-                    <EditButton onClick={() => onMode({ kind: 'payment', payment: y })} />
-                  </Td>
-                </tr>
-              ))}
-              {p.payments.length > 0 && (
-                <tr>
-                  <Total className="text-left">Project-to-date receipts</Total>
-                  <Total />
-                  <Total className="text-right">{rupee(p.paymentTotals.amount)}</Total>
-                  <Total />
-                  <Total className="text-right">{rupee(p.paymentTotals.balance)}</Total>
-                  <Total />
-                </tr>
-              )}
-            </tbody>
-          </TableBox>
-        </PlantSection>
-      ))}
+      {data.plants.map((p) => {
+        const l = before(p.ledger);
+        const b = before(p.billingRegister);
+        const y = before(p.paymentRegister);
+        const editBill = (id: string) => {
+          const bill = p.bills.find((x) => x.id === id);
+          if (bill) onMode({ kind: 'bill', bill });
+        };
+        const editPayment = (id: string) => {
+          const payment = p.payments.find((x) => x.id === id);
+          if (payment) onMode({ kind: 'payment', payment });
+        };
+        return (
+          <PlantSection key={p.plantId} plant={p}>
+            {scope === 'period' && (
+              <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <PeriodTile label="Opening Balance" value={p.totals.period.openingBalance} />
+                <PeriodTile label="Bill Amount After GST" value={p.totals.period.totalBilled} />
+                <PeriodTile label="Client Paid Amount" value={p.totals.period.received} />
+                <PeriodTile label="Closing Balance Before Refundable" value={p.totals.period.closingBalance} />
+              </div>
+            )}
+            <div className="space-y-4">
+              <Sheet
+                title="Account Ledger"
+                cols={LEDGER_COLS}
+                rows={inPeriod(p.ledger)}
+                opening={{
+                  balance: l?.balance ?? 0,
+                  retention: l?.retention ?? 0,
+                  hold: l?.hold ?? 0,
+                  after: l?.after ?? 0,
+                }}
+                openingDate={from}
+                onEdit={(r) => (r.kind === 'bill' ? editBill(r.id) : editPayment(r.id))}
+              />
+              <Sheet
+                title="Billing Register"
+                cols={BILLING_COLS}
+                rows={inPeriod(p.billingRegister)}
+                opening={{ balance: b?.balance ?? 0 }}
+                openingDate={from}
+                onEdit={(r) => editBill(r.id)}
+              />
+              <Sheet
+                title="Payments Register"
+                cols={PAYMENT_COLS}
+                rows={inPeriod(p.paymentRegister)}
+                opening={{ total: y?.total ?? 0 }}
+                openingDate={from}
+                onEdit={(r) => editPayment(r.id)}
+              />
+            </div>
+          </PlantSection>
+        );
+      })}
     </div>
   );
 }
@@ -345,7 +436,7 @@ function AgingBody({
                   <tr key={u.month} className={ROW}>
                     <Td>{monthName(u.month)}</Td>
                     <Td>
-                      {fmtDate(u.from)} to {fmtDate(u.to)}
+                      {billDate(u.from)} to {billDate(u.to)}
                     </Td>
                     <Td right>{rupee(u.beforeGst)}</Td>
                     <Td right>{rupee(u.gstAmount)}</Td>
@@ -407,8 +498,8 @@ function AgingTable({
               {p.plantCode} · {r.serial}
             </Td>
             <Td>{monthName(r.serviceMonth)}</Td>
-            <Td>{fmtDate(r.submissionDate)}</Td>
-            <Td>{fmtDate(r.dueDate)}</Td>
+            <Td>{billDate(r.submissionDate)}</Td>
+            <Td>{billDate(r.dueDate)}</Td>
             <Td right>{rupee(r.certifiedAmount)}</Td>
             <Td right>{rupee(r.outstanding)}</Td>
             <Td>{r.daysOverdue < 0 ? 'Not due' : `${r.daysOverdue} days`}</Td>
@@ -482,16 +573,17 @@ export function BillingDetailModal({
   const data = q.data;
   const body = useRef<HTMLDivElement>(null);
   const plants = data?.plants.length ?? 0;
-  const through = data ? fmtDate(data.asOf) : '…';
+  const through = data ? billDate(data.asOf) : '…';
   const selected = `${plants} selected ${plants === 1 ? 'plant' : 'plants'}`;
 
   let title = '';
   let subtitle = '';
   let fileName = 'Billing_Payment';
   if (mode?.kind === 'ledger') {
-    title = 'Billing & Payment · Source Tracker Ledger · Plant-wise';
-    subtitle = `Selected-period and cumulative figures through ${through} · source: O&M billing & payment records · ${selected}`;
-    fileName = 'OM_Billing_Payment_Plant_Wise';
+    const period = mode.scope === 'period';
+    title = period ? 'Selected Period Billing & Payment' : 'Up-to-date Billing & Payment';
+    subtitle = `${period ? (data?.from ? billDate(data.from) : 'First entry') : 'First recorded transaction'} to ${through} · Select an entry type to edit its record.${plants > 1 ? ` · ${selected}` : ''}`;
+    fileName = period ? 'Selected_Period_Billing_Payment' : 'Up_to_date_Billing_Payment';
   } else if (mode?.kind === 'aging') {
     const unbilled = mode.bucket === 'notSubmitted';
     title = `${BUCKET_LABELS[mode.bucket]} · Plant-wise`;
@@ -576,7 +668,7 @@ export function BillingDetailModal({
 
                   <div ref={body} className="bg-canvas min-h-0 flex-1 overflow-y-auto px-6 py-5">
                     {isForm ? (
-                      <EntryForm mode={mode} onDone={() => onMode({ kind: 'ledger' })} />
+                      <EntryForm mode={mode} onDone={() => onMode({ kind: 'ledger', scope: 'upto' })} />
                     ) : q.isLoading ? (
                       <div className="space-y-3">
                         <Skeleton className="rounded-card h-40" />
@@ -593,7 +685,7 @@ export function BillingDetailModal({
                     ) : mode?.kind === 'aging' ? (
                       <AgingBody data={data} bucket={mode.bucket} onMode={onMode} />
                     ) : (
-                      <LedgerBody data={data} onMode={onMode} />
+                      <LedgerBody data={data} scope={mode?.kind === 'ledger' ? mode.scope : 'upto'} onMode={onMode} />
                     )}
                   </div>
                 </motion.div>
