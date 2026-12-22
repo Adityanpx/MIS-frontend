@@ -1,7 +1,7 @@
 'use client';
 
-import { ClipboardList, Download, UploadCloud } from 'lucide-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { ClipboardList, Download, Plus, UploadCloud } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/dialog';
 import { EmptyState, Skeleton, Spinner } from '@/components/ui/misc';
@@ -304,6 +304,13 @@ export function ComplianceDetailModal({
   const [form, setForm] = useState<FormState>(BLANK_FORM);
   const [error, setError] = useState<string | null>(null);
   const uploaders = useRef(new Map<string, () => void>());
+  const editorRef = useRef<HTMLDetailsElement>(null);
+  const [scrollTick, setScrollTick] = useState(0); // bumps whenever Add / Edit opens the form, so it scrolls into view
+  useEffect(() => {
+    if (scrollTick === 0) return;
+    const t = setTimeout(() => editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    return () => clearTimeout(t);
+  }, [scrollTick]);
   const set = (p: Partial<FormState>) => setForm((f) => ({ ...f, ...p }));
   const nameOf = (id: string | undefined) => plants?.find((p) => p.plantId === id)?.name;
   const sorted = [...records].sort((a, b) => ((a.expiry ?? '9999') < (b.expiry ?? '9999') ? -1 : 1));
@@ -333,6 +340,7 @@ export function ComplianceDetailModal({
     setTarget(plantId ?? plants?.[0]?.plantId ?? '');
     setEditing('new');
     setEditorOpen(true);
+    setScrollTick((n) => n + 1);
   };
   const openEdit = (r: ComplianceRecord) => {
     setError(null);
@@ -340,6 +348,7 @@ export function ComplianceDetailModal({
     setTarget(plantId ?? r.plantId ?? '');
     setEditing(r.id);
     setEditorOpen(true);
+    setScrollTick((n) => n + 1);
   };
   const close = (o: boolean) => {
     if (!o) { setEditing(null); setEditorOpen(false); setError(null); setForm(BLANK_FORM); }
@@ -408,9 +417,19 @@ export function ComplianceDetailModal({
       }
     >
       <div className="max-h-[65vh] space-y-3 overflow-y-auto pr-1">
-        <p className="text-[10px] text-[#71859a]">
-          Renewal status is calculated from the expiry date; due soon means within 60 days.
-        </p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[10px] text-[#71859a]">
+            Renewal status is calculated from the expiry date; due soon means within 60 days.
+          </p>
+          <button
+            type="button"
+            onClick={openAdd}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[9px] bg-gradient-to-br from-[#2157ca] to-[#347ce2] px-3.5 py-[9px] text-[11px] font-bold text-white"
+          >
+            <Plus className="size-3.5" />
+            Add a compliance record
+          </button>
+        </div>
 
         {sorted.length === 0 && (
           <div className="rounded-[11px] border border-dashed border-[#c9d9e8] bg-white p-4 text-[11px] text-[#71859a]">
@@ -490,6 +509,7 @@ export function ComplianceDetailModal({
         </div>
 
         <details
+          ref={editorRef}
           className="rounded-xl border border-[#d9e4ef] bg-[#f7f9fc]"
           open={startOpen}
           onToggle={(e) => setEditorOpen((e.currentTarget as HTMLDetailsElement).open)}

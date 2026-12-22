@@ -34,7 +34,7 @@ export function Modal({
   tone?: 'brand' | 'danger' | 'warning' | 'success';
   dismissible?: boolean;
 }) {
-  const widths = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-2xl', xl: 'max-w-4xl', '2xl': 'max-w-6xl' } as const;
+  const widths = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-2xl', xl: 'max-w-4xl', '2xl': 'max-w-[1400px]' } as const;
   const wells = {
     brand: 'bg-brand-50 text-brand-500',
     danger: 'bg-danger-50 text-danger-500',
