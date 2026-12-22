@@ -94,6 +94,11 @@ export interface ComplianceInput {
   notes?: string;
 }
 
+/** Editing: any field; the optional ones may be null to clear them. */
+export type ComplianceEdit = {
+  [K in keyof Omit<ComplianceInput, 'kind'>]?: undefined extends ComplianceInput[K] ? ComplianceInput[K] | null : ComplianceInput[K];
+};
+
 /** Every selected plant's records in one list (Client Admin overview). */
 export function useComplianceAcross(plantIds: string[]) {
   const signedIn = useClientAuth().status === 'authenticated';
@@ -119,7 +124,7 @@ export function useComplianceActions() {
       onSuccess: (_r, v) => refresh(v.plantId),
     }),
     patch: useMutation({
-      mutationFn: ({ plantId, id, body }: { plantId: string; id: string; body: Partial<ComplianceInput> }) =>
+      mutationFn: ({ plantId, id, body }: { plantId: string; id: string; body: ComplianceEdit }) =>
         clientApi.patch<ComplianceRecord>(`/plants/${plantId}/compliance/${id}`, body),
       onSuccess: (_r, v) => refresh(v.plantId),
     }),
@@ -141,7 +146,7 @@ export function useCreateCompliance(plantId: string) {
 export function usePatchCompliance(plantId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: Partial<ComplianceInput> }) =>
+    mutationFn: ({ id, body }: { id: string; body: ComplianceEdit }) =>
       clientApi.patch<ComplianceRecord>(`/plants/${plantId}/compliance/${id}`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.client.compliance(plantId) }),
   });
