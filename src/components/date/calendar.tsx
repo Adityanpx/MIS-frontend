@@ -23,12 +23,12 @@ export function Calendar({ large, ...props }: DayPickerProps & { large?: boolean
         dropdown:
           'cursor-pointer rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-sm font-semibold text-ink-900 outline-none hover:border-ink-300 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/12',
         nav: large
-          ? 'absolute inset-x-0 top-0 z-10 flex h-10 items-center justify-between'
+          ? 'pointer-events-none absolute inset-x-0 top-0 z-10 flex h-10 items-center justify-between'
           : 'absolute inset-x-0 top-0 z-10 flex h-9 items-center justify-between',
         button_previous:
-          'grid size-9 place-items-center rounded-full text-ink-700 transition-colors hover:bg-muted-bg disabled:opacity-30',
+          'pointer-events-auto grid size-9 place-items-center rounded-full text-ink-700 transition-colors hover:bg-muted-bg disabled:opacity-30',
         button_next:
-          'grid size-9 place-items-center rounded-full text-ink-700 transition-colors hover:bg-muted-bg disabled:opacity-30',
+          'pointer-events-auto grid size-9 place-items-center rounded-full text-ink-700 transition-colors hover:bg-muted-bg disabled:opacity-30',
         month_grid: 'w-full border-collapse',
         weekdays: '',
         weekday: large
