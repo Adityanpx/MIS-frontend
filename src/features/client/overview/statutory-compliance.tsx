@@ -1,18 +1,14 @@
 'use client';
 
-import { ClipboardList, Download, Pencil, Plus, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
-import { DateField } from '@/components/date/date-field';
-import { Badge } from '@/components/ui/badge';
+import { ClipboardList, Download, UploadCloud } from 'lucide-react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/dialog';
-import { Field } from '@/components/ui/field';
-import { Input, Textarea } from '@/components/ui/input';
 import { EmptyState, Skeleton, Spinner } from '@/components/ui/misc';
-import { Select } from '@/components/ui/select';
 import { errorMessage } from '@/lib/api';
-import { fmtDate } from '@/lib/format';
+import { fmtDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { findSource, isWorkmenCompensation, latestPerDocument, previewCode } from '@/shared/compliance-codes';
 import {
   COMPLIANCE_KINDS,
   complianceStatus,
@@ -23,144 +19,152 @@ import {
   useComplianceDocuments,
   useUploadComplianceDocument,
   type Applicability,
+  type ComplianceEdit,
   type ComplianceInput,
   type ComplianceKind,
   type ComplianceRecord,
   type CopyType,
 } from './compliance';
+import {
+  captionTone,
+  complianceExportTable,
+  COPY_CHIP,
+  copyLabel,
+  exportComplianceExcel,
+  exportCompliancePdf,
+  fmtAmount,
+  fmtDmy,
+  parseDmy,
+  PILL,
+  rawAmount,
+} from './compliance-format';
 
-const STATUS_TONE = { expired: 'danger', due: 'warning', valid: 'success', unknown: 'neutral', na: 'neutral' } as const;
-const COPY_TYPE_OPTIONS = ['original', 'renewal', 'amendment', 'new'].map((v) => ({
-  value: v,
-  label: v[0].toUpperCase() + v.slice(1),
-}));
-const fmtMoney = (v: number | null) => (v === null || v === undefined ? '—' : `₹ ${v.toLocaleString('en-IN')}`);
-const numOrUndef = (s: string) => (s.trim() === '' ? undefined : Number(s));
-
-/** Of every copy (original + renewals) of one document, the most recently touched — the one a card should show. */
-function latestPerDocument(records: ComplianceRecord[]): ComplianceRecord[] {
-  const stampOf = (r: ComplianceRecord) => r.updatedAt ?? r.validFrom ?? r.expiry ?? r.createdAt;
-  const map = new Map<string, ComplianceRecord>();
-  for (const r of records) {
-    const key = `${r.plantId ?? ''}|${r.codeBase ?? r.document.toLowerCase()}`;
-    const prev = map.get(key);
-    if (!prev || stampOf(r) >= stampOf(prev)) map.set(key, r);
-  }
-  return [...map.values()];
-}
+// ---------------------------------------------------------------------------------------------------------------------
+// Card — "Statutory Compliance" group (layout, wording and colours follow the client's reference dashboard)
+// ---------------------------------------------------------------------------------------------------------------------
 
 function KindCard({ label, records, onOpen }: { label: string; records: ComplianceRecord[]; onOpen: () => void }) {
   const current = latestPerDocument(records);
-  const counts: Partial<Record<string, number>> = {};
-  for (const r of current) {
-    const s = complianceStatus(r).key;
-    counts[s] = (counts[s] ?? 0) + 1;
-  }
+  const states = current.map((r) => complianceStatus(r));
+  const count = (k: string) => states.filter((s) => s.key === k).length;
+  const badges: Array<[string, keyof typeof PILL]> = [];
+  if (count('expired')) badges.push([`${count('expired')} expired`, 'expired']);
+  if (count('due')) badges.push([`${count('due')} due soon`, 'due']);
+  if (count('valid')) badges.push([`${count('valid')} valid`, 'valid']);
+  if (count('unknown')) badges.push([`${count('unknown')} need dates`, 'unknown']);
+  if (count('na')) badges.push([`${count('na')} not applicable`, 'na']);
+
+  // Earliest expiry among applicable documents — it can already be in the past, which is then shown in red.
   const next = current
-    .filter((r) => r.applicability === 'applicable' && r.expiry)
+    .filter((r) => r.applicability !== 'not_applicable' && r.expiry)
     .sort((a, b) => (a.expiry! < b.expiry! ? -1 : 1))[0];
+  const nextStatus = next ? complianceStatus(next) : null;
+
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="rounded-card border-line bg-surface hover:border-brand-300 hover:shadow-card block w-full cursor-pointer border p-4 text-left transition-[border-color,box-shadow]"
+      aria-label={`Open ${label} tracker`}
+      className="flex min-h-[174px] w-full cursor-pointer flex-col rounded-[15px] border border-[#d8e3ed] bg-gradient-to-br from-white to-[#fbfdff] p-[18px] text-left shadow-[0_5px_16px_rgba(34,64,102,.045)] transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-[#a8c0e6] hover:shadow-[0_11px_24px_rgba(34,64,102,.11)]"
     >
-      <h3 className="text-ink-600 text-xs font-semibold">{label}</h3>
-      <p className="mt-1 flex items-baseline gap-1.5">
-        <span className="text-brand-600 tabular text-3xl font-extrabold tracking-tight">{current.length}</span>
-        <span className="text-ink-400 text-sm font-semibold">Document{current.length === 1 ? '' : 's'}</span>
-      </p>
-      <div className="mt-2.5 flex flex-wrap gap-1.5">
-        {(['expired', 'due', 'valid', 'unknown', 'na'] as const).map((k) =>
-          counts[k] ? (
-            <Badge key={k} tone={STATUS_TONE[k]} size="sm">
-              {counts[k]} {k === 'na' ? 'n/a' : k === 'due' ? 'due soon' : k === 'unknown' ? 'need dates' : k}
-            </Badge>
-          ) : null,
-        )}
-        {current.length === 0 && (
-          <Badge tone="neutral" size="sm">
-            No records yet
-          </Badge>
+      <div className="text-[13px] font-bold tracking-[.01em] text-[#E97132]">{label}</div>
+      <div className="mt-2 text-[22px] leading-[1.18] font-extrabold tracking-[-.01em] text-[#0057FF]">
+        {current.length} Documents
+      </div>
+      <div className="mt-2.5 flex flex-wrap items-center gap-[7px]">
+        {badges.length ? (
+          badges.map(([text, key]) => (
+            <span key={key} className={cn('inline-flex items-center rounded-full px-[9px] py-[5px] text-[10px] font-extrabold', PILL[key])}>
+              {text}
+            </span>
+          ))
+        ) : (
+          <span className={cn('inline-flex items-center rounded-full px-[9px] py-[5px] text-[10px] font-extrabold', PILL.na)}>
+            Not Applicable
+          </span>
         )}
       </div>
-      {next && (
-        <p className="text-ink-500 mt-2.5 text-[11px]">
-          Next expiry · {fmtDate(next.expiry!)} · {complianceStatus(next).label}
-        </p>
-      )}
+      {next && nextStatus ? (
+        <div
+          className={cn(
+            'mt-auto inline-flex self-start rounded-lg border px-[9px] py-1.5 text-[10px] font-extrabold',
+            captionTone(nextStatus.days ?? 0),
+          )}
+          style={{ marginTop: 'auto' }}
+        >
+          Next expiry · {fmtDmy(next.expiry)} · {nextStatus.label}
+        </div>
+      ) : records.length ? (
+        <div className="mt-auto pt-2.5 text-[10px] text-[#75889a]">No applicable expiry date entered</div>
+      ) : null}
     </button>
   );
 }
 
-function StatusBadge({ r }: { r: Pick<ComplianceRecord, 'applicability' | 'expiry'> }) {
-  const s = complianceStatus(r);
-  return (
-    <Badge tone={STATUS_TONE[s.key]} size="sm">
-      {s.label}
-    </Badge>
-  );
-}
+// ---------------------------------------------------------------------------------------------------------------------
+// Uploaded copies of one record
+// ---------------------------------------------------------------------------------------------------------------------
 
-/** One record's uploaded copies (original + renewals) — upload a new one, download any earlier version. */
-function RecordDocuments({ plantId, recordId }: { plantId: string; recordId: string }) {
+function RecordDocuments({ plantId, recordId, uploadRef }: { plantId: string; recordId: string; uploadRef: (open: () => void) => void }) {
   const q = useComplianceDocuments(plantId, recordId);
   const upload = useUploadComplianceDocument(plantId);
   const fileRef = useRef<HTMLInputElement>(null);
+  uploadRef(() => fileRef.current?.click());
 
   return (
-    <div className="bg-canvas mt-2 rounded-lg p-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-ink-600 text-[11px] font-semibold">
-          Document history {q.data ? `· ${q.data.length}` : ''}
-        </span>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={upload.isPending}
-          onClick={() => fileRef.current?.click()}
-        >
-          {upload.isPending ? <Spinner className="size-3.5" /> : <UploadCloud className="size-3.5" />}
-          Upload copy
-        </Button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".pdf,.jpg,.jpeg,.png"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = '';
-            if (file) upload.mutate({ recordId, file });
-          }}
-        />
-      </div>
+    <div className="mt-[11px] grid gap-1.5 rounded-[10px] border border-[#e2eaf2] bg-[#f8fafc] p-2.5">
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".pdf,.jpg,.jpeg,.png"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) upload.mutate({ recordId, file });
+        }}
+      />
       {q.isLoading ? (
-        <Skeleton className="mt-2 h-6 rounded" />
+        <Skeleton className="h-6 rounded" />
       ) : !q.data?.length ? (
-        <p className="text-ink-400 mt-1.5 text-[11px]">No copies uploaded yet.</p>
+        <div className="text-[10px] font-extrabold text-[#60758c]">
+          {upload.isPending ? 'Uploading…' : 'No document copies uploaded yet'}
+        </div>
       ) : (
-        <ul className="mt-1.5 space-y-1">
+        <>
+          <div className="text-[10px] font-extrabold text-[#60758c]">
+            Document history · {q.data.length} {q.data.length === 1 ? 'copy' : 'copies'}
+            {upload.isPending ? ' · uploading…' : ''}
+          </div>
           {q.data.map((d) => (
-            <li key={d.id} className="flex items-center justify-between gap-2 rounded-md bg-white px-2 py-1">
-              <span className="min-w-0 truncate text-[11px]">
-                <b className="text-ink-700">v{d.version}</b> <span className="text-ink-500">{d.fileName}</span>
+            <div key={d.id} className="flex items-center justify-between gap-2.5 rounded-lg bg-white px-2 py-[7px]">
+              <span className="grid min-w-0">
+                <b className="text-[10px] text-[#294b68]">
+                  Version {d.version} · {d.version === 1 ? 'Original' : 'Renewed copy'}
+                </b>
+                <small className="text-[9px] break-words text-[#71859a]">
+                  {d.fileName} · {fmtDateTime(d.uploadedAt)}
+                </small>
               </span>
               <button
                 type="button"
-                className="text-brand-600 flex shrink-0 items-center gap-1 text-[11px] font-semibold hover:underline"
+                className="shrink-0 cursor-pointer rounded-[7px] border border-[#d5e0ec] bg-[#f4f8ff] px-[9px] py-1.5 text-[10px] font-bold text-[#2459bd]"
                 onClick={() => void openComplianceDocument(plantId, recordId, d.id)}
               >
-                <Download className="size-3" /> Download
+                <Download className="mr-1 inline size-3" />
+                Download
               </button>
-            </li>
+            </div>
           ))}
-        </ul>
+        </>
       )}
     </div>
   );
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Form state
+// ---------------------------------------------------------------------------------------------------------------------
 
 type FormState = {
   document: string;
@@ -172,117 +176,212 @@ type FormState = {
   sumAssuredValue: string;
   premiumAmount: string;
   personsInsuredNo: string;
-  validFrom: string | null;
-  expiry: string | null;
+  validFrom: string; // as typed: DD-MM-YYYY
+  expiry: string;
   applicability: Applicability;
   notes: string;
 };
 const BLANK_FORM: FormState = {
-  document: '',
-  copyType: 'original',
-  authority: '',
-  bgNumber: '',
-  bgValue: '',
-  policyNumber: '',
-  sumAssuredValue: '',
-  premiumAmount: '',
-  personsInsuredNo: '',
-  validFrom: null,
-  expiry: null,
-  applicability: 'applicable',
-  notes: '',
+  document: '', copyType: 'original', authority: '', bgNumber: '', bgValue: '', policyNumber: '', sumAssuredValue: '',
+  premiumAmount: '', personsInsuredNo: '', validFrom: '', expiry: '', applicability: 'applicable', notes: '',
 };
+const dmyOrBlank = (iso: string | null) => (iso ? fmtDmy(iso) : '');
 function toForm(r: ComplianceRecord): FormState {
   return {
-    document: r.document,
-    copyType: r.copyType,
-    authority: r.authority ?? '',
-    bgNumber: r.bgNumber ?? '',
-    bgValue: r.bgValue?.toString() ?? '',
-    policyNumber: r.policyNumber ?? '',
-    sumAssuredValue: r.sumAssuredValue?.toString() ?? '',
-    premiumAmount: r.premiumAmount?.toString() ?? '',
-    personsInsuredNo: r.personsInsuredNo?.toString() ?? '',
-    validFrom: r.validFrom,
-    expiry: r.expiry,
-    applicability: r.applicability,
-    notes: r.notes ?? '',
+    document: r.document, copyType: r.copyType, authority: r.authority ?? '', bgNumber: r.bgNumber ?? '',
+    bgValue: fmtAmount(r.bgValue), policyNumber: r.policyNumber ?? '', sumAssuredValue: fmtAmount(r.sumAssuredValue),
+    premiumAmount: fmtAmount(r.premiumAmount), personsInsuredNo: r.personsInsuredNo?.toString() ?? '',
+    validFrom: dmyOrBlank(r.validFrom), expiry: dmyOrBlank(r.expiry), applicability: r.applicability, notes: r.notes ?? '',
   };
 }
-function toInput(f: FormState): ComplianceInput & { kind: ComplianceKind } {
+/** Renewal / Amendment / New start from the earlier copy's details with the dates cleared — as the client's form does. */
+function prefillFrom(source: ComplianceRecord, f: FormState): FormState {
   return {
-    kind: '' as ComplianceKind, // caller overwrites
-    document: f.document.trim(),
-    copyType: f.copyType,
-    authority: f.authority.trim() || undefined,
-    bgNumber: f.bgNumber.trim() || undefined,
-    bgValue: numOrUndef(f.bgValue),
-    policyNumber: f.policyNumber.trim() || undefined,
-    sumAssuredValue: numOrUndef(f.sumAssuredValue),
-    premiumAmount: numOrUndef(f.premiumAmount),
-    personsInsuredNo: numOrUndef(f.personsInsuredNo),
-    validFrom: f.validFrom ?? undefined,
-    expiry: f.expiry ?? undefined,
-    applicability: f.applicability,
-    notes: f.notes.trim() || undefined,
+    ...f,
+    authority: source.authority ?? '', bgNumber: source.bgNumber ?? '', bgValue: fmtAmount(source.bgValue),
+    policyNumber: source.policyNumber ?? '', sumAssuredValue: fmtAmount(source.sumAssuredValue),
+    premiumAmount: fmtAmount(source.premiumAmount), personsInsuredNo: source.personsInsuredNo?.toString() ?? '',
+    applicability: source.applicability, notes: source.notes ?? '', validFrom: '', expiry: '',
   };
 }
+const numOrUndef = (s: string) => (rawAmount(s) === '' ? undefined : Number(rawAmount(s)));
+const numOrNull = (s: string) => (rawAmount(s) === '' ? null : Number(rawAmount(s)));
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Label({ text, hidden, wide, children }: { text: string; hidden?: boolean; wide?: boolean; children: ReactNode }) {
+  if (hidden) return null;
   return (
-    <div className="min-w-0">
-      <div className="text-ink-500 text-[10px] font-medium">{label}</div>
-      <div className="text-ink-900 truncate text-[13px] font-semibold">{children}</div>
+    <label className={cn('grid gap-1 text-[10px] font-bold text-[#60758c]', wide && 'sm:col-span-2')}>
+      {text}
+      {children}
+    </label>
+  );
+}
+const INPUT =
+  'min-h-9 w-full rounded-lg border border-[#d4dfeb] bg-white px-[9px] py-2 text-[11px] text-[#263f58] outline-none placeholder:text-[#9db0c3] focus:border-[#347ce2] read-only:bg-[#f1f5f9]';
+
+/** Document / policy name: type a new one or pick one already saved for this card (▾). */
+function DocumentPicker({ value, names, onChange, onCommit }: {
+  value: string;
+  names: string[];
+  onChange: (v: string) => void;
+  onCommit: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const q = showAll ? '' : value.trim().toLowerCase();
+  const matches = names.filter((n) => !q || n.toLowerCase().includes(q));
+  return (
+    <div className="relative flex items-stretch">
+      <input
+        className={cn(INPUT, 'pr-[38px]')}
+        value={value}
+        placeholder="Search or enter a document name"
+        autoComplete="off"
+        required
+        onFocus={() => { setShowAll(true); setOpen(true); }}
+        onChange={(e) => { setShowAll(false); setOpen(true); onChange(e.target.value); }}
+        onBlur={() => { setOpen(false); onCommit(value); }}
+      />
+      <button
+        type="button"
+        aria-label="Show saved document names"
+        className="absolute top-[3px] right-[3px] bottom-[3px] w-8 cursor-pointer rounded-md bg-[#eff5fc] text-[15px] text-[#2459bd]"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => { setShowAll(true); setOpen((o) => !o); }}
+      >
+        ▾
+      </button>
+      {open && (
+        <div className="absolute inset-x-0 top-[calc(100%+3px)] z-50 max-h-[190px] overflow-auto rounded-[9px] border border-[#cbd9e8] bg-white p-1 shadow-[0_8px_20px_#193e5b22]">
+          {matches.length ? (
+            matches.map((n) => (
+              <button
+                key={n}
+                type="button"
+                className="block w-full cursor-pointer rounded-md px-[9px] py-2 text-left text-[11px] text-[#294b68] hover:bg-[#edf5ff]"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => { onChange(n); onCommit(n); setOpen(false); }}
+              >
+                {n}
+              </button>
+            ))
+          ) : (
+            <div className="px-[9px] py-2 text-[10px] text-[#71859a]">No saved documents match. You can enter a new name.</div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The popup
+// ---------------------------------------------------------------------------------------------------------------------
 
 export function ComplianceDetailModal({
   plantId,
   plants,
   kind,
   records,
+  allRecords,
   onOpenChange,
 }: {
   /** One plant's tracker (plant-operator page). Leave out, and give `plants`, for the Client Admin's many-plant tracker. */
   plantId?: string;
   plants?: Array<{ plantId: string; name: string }>;
   kind: ComplianceKind | null;
+  /** This card's records. */
   records: ComplianceRecord[];
+  /** Every card's records — document families are numbered across all six cards of a plant. */
+  allRecords: ComplianceRecord[];
   onOpenChange: (open: boolean) => void;
 }) {
   const label = COMPLIANCE_KINDS.find((k) => k.id === kind)?.label ?? '';
   const { create, patch, del } = useComplianceActions();
   const [editing, setEditing] = useState<string | null>(null); // 'new' | record id | null
+  const [editorOpen, setEditorOpen] = useState(false);
   const [target, setTarget] = useState<string>(plantId ?? plants?.[0]?.plantId ?? '');
-  const nameOf = (id: string | undefined) => plants?.find((p) => p.plantId === id)?.name;
   const [form, setForm] = useState<FormState>(BLANK_FORM);
   const [error, setError] = useState<string | null>(null);
+  const uploaders = useRef(new Map<string, () => void>());
   const set = (p: Partial<FormState>) => setForm((f) => ({ ...f, ...p }));
+  const nameOf = (id: string | undefined) => plants?.find((p) => p.plantId === id)?.name;
+  const sorted = [...records].sort((a, b) => ((a.expiry ?? '9999') < (b.expiry ?? '9999') ? -1 : 1));
+  const startOpen = editorOpen || records.length === 0;
+  const isNew = editing === null || editing === 'new'; // the form is also open (as a new record) when the card is empty
+  const withPlant = !plantId;
+
+  // Codes are per plant: only the chosen plant's records are used to number a new document.
+  const plantRecords = useMemo(
+    () => allRecords.filter((r) => (plantId ? true : (r.plantId ?? '') === target)),
+    [allRecords, plantId, target],
+  );
+  const code = kind
+    ? previewCode({ kind, document: form.document, copyType: form.copyType, id: isNew ? null : editing }, plantRecords)
+    : null;
+  const savedNames = [...new Set(records.map((r) => r.document).filter(Boolean))];
+
+  const maybePrefill = (copyType: CopyType, document: string) => {
+    if (!isNew || copyType === 'original' || !kind || !document.trim()) return;
+    const source = findSource(kind, document.trim(), '', plantRecords);
+    if (source) setForm((f) => prefillFrom(source as ComplianceRecord, { ...f, document, copyType }));
+  };
 
   const openAdd = () => {
     setError(null);
     setForm(BLANK_FORM);
     setTarget(plantId ?? plants?.[0]?.plantId ?? '');
     setEditing('new');
+    setEditorOpen(true);
   };
   const openEdit = (r: ComplianceRecord) => {
     setError(null);
     setForm(toForm(r));
     setTarget(plantId ?? r.plantId ?? '');
     setEditing(r.id);
+    setEditorOpen(true);
   };
-  const sorted = [...records].sort((a, b) => (a.expiry ?? '9999') < (b.expiry ?? '9999') ? -1 : 1);
+  const close = (o: boolean) => {
+    if (!o) { setEditing(null); setEditorOpen(false); setError(null); setForm(BLANK_FORM); }
+    onOpenChange(o);
+  };
 
   async function save() {
-    if (!kind || !form.document.trim()) return setError('Enter a document / policy name.');
+    if (!kind) return;
+    if (!form.document.trim()) return setError('Enter a document / policy name.');
     if (!target) return setError('Choose the plant this record belongs to.');
+    const vf = parseDmy(form.validFrom);
+    const ex = parseDmy(form.expiry);
+    if (vf === 'invalid' || ex === 'invalid') return setError('Enter a valid date as DD-MM-YYYY.');
     setError(null);
+    const isBg = kind === 'bank_guarantee';
+    const isIns = kind === 'insurance';
     try {
-      const body = toInput(form);
-      if (editing === 'new') await create.mutateAsync({ plantId: target, body: { ...body, kind } });
-      else if (editing) await patch.mutateAsync({ plantId: target, id: editing, body });
+      if (isNew) {
+        const body: ComplianceInput = {
+          kind, document: form.document.trim(), copyType: form.copyType, authority: form.authority.trim() || undefined,
+          bgNumber: isBg ? form.bgNumber.trim() || undefined : undefined, bgValue: isBg ? numOrUndef(form.bgValue) : undefined,
+          policyNumber: isIns ? form.policyNumber.trim() || undefined : undefined,
+          sumAssuredValue: isIns ? numOrUndef(form.sumAssuredValue) : undefined,
+          premiumAmount: isIns ? numOrUndef(form.premiumAmount) : undefined,
+          personsInsuredNo: isIns ? numOrUndef(form.personsInsuredNo) : undefined,
+          validFrom: vf ?? undefined, expiry: ex ?? undefined, applicability: form.applicability, notes: form.notes.trim() || undefined,
+        };
+        await create.mutateAsync({ plantId: target, body });
+      } else if (editing) {
+        const body: ComplianceEdit = {
+          document: form.document.trim(), copyType: form.copyType, authority: form.authority.trim() || null,
+          bgNumber: isBg ? form.bgNumber.trim() || null : null, bgValue: isBg ? numOrNull(form.bgValue) : null,
+          policyNumber: isIns ? form.policyNumber.trim() || null : null,
+          sumAssuredValue: isIns ? numOrNull(form.sumAssuredValue) : null,
+          premiumAmount: isIns ? numOrNull(form.premiumAmount) : null,
+          personsInsuredNo: isIns ? numOrNull(form.personsInsuredNo) : null,
+          validFrom: vf, expiry: ex, applicability: form.applicability, notes: form.notes.trim() || null,
+        };
+        await patch.mutateAsync({ plantId: target, id: editing, body });
+      }
       setEditing(null);
+      setEditorOpen(false);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -291,200 +390,241 @@ export function ComplianceDetailModal({
   const isInsurance = kind === 'insurance';
   const isBg = kind === 'bank_guarantee';
   const busy = create.isPending || patch.isPending;
+  const exportTable = () => complianceExportTable(sorted, label, withPlant);
 
   return (
     <Modal
       open={kind !== null}
-      onOpenChange={onOpenChange}
+      onOpenChange={close}
       size="xl"
-      title={label}
-      description={`${records.length} tracked record${records.length === 1 ? '' : 's'}`}
+      title={<span className="text-[21px] font-bold text-[#174bff]">{label}</span>}
+      description={`${records.length} tracked ${records.length === 1 ? 'record' : 'records'}`}
       footer={
-        <Button variant="secondary" onClick={() => onOpenChange(false)}>
-          Close
-        </Button>
+        <>
+          <Button variant="secondary" onClick={() => exportComplianceExcel(exportTable(), label)}>Export Excel</Button>
+          <Button variant="secondary" onClick={() => exportCompliancePdf(exportTable(), label)}>Export PDF</Button>
+          <Button variant="secondary" onClick={() => close(false)}>Close</Button>
+        </>
       }
     >
       <div className="max-h-[65vh] space-y-3 overflow-y-auto pr-1">
-        {sorted.length === 0 && editing !== 'new' && (
-          <EmptyState
-            icon={<ShieldCheck />}
-            title="No records yet"
-            description={`Add the ${label.toLowerCase()} document to start tracking its expiry and renewal.`}
-          />
+        <p className="text-[10px] text-[#71859a]">
+          Renewal status is calculated from the expiry date; due soon means within 60 days.
+        </p>
+
+        {sorted.length === 0 && (
+          <div className="rounded-[11px] border border-dashed border-[#c9d9e8] bg-white p-4 text-[11px] text-[#71859a]">
+            No {label} records entered yet. Add the document details below to start tracking expiry and renewal dates.
+          </div>
         )}
 
-        {sorted.map((r) => (
-          <div key={r.id} className="rounded-card border-line bg-surface border p-3">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <h4 className="text-ink-900 text-sm font-semibold">{r.document}</h4>
-                  <Badge tone="outline" size="sm">
-                    {r.copyType}
-                  </Badge>
-                  {!plantId && (r.plantName ?? nameOf(r.plantId)) && (
-                    <Badge tone="neutral" size="sm">
-                      {r.plantName ?? nameOf(r.plantId)}
-                    </Badge>
-                  )}
-                  {r.codeNo && (
-                    <Badge tone="brand" size="sm">
-                      {r.codeNo}
-                    </Badge>
-                  )}
+        <div className="grid gap-2.5">
+          {sorted.map((r) => {
+            const st = complianceStatus(r);
+            const plantName = withPlant ? (r.plantName ?? nameOf(r.plantId)) : undefined;
+            const rowPlant = plantId ?? r.plantId ?? target;
+            const cell = (dt: string, dd: ReactNode, cls?: string) => (
+              <div className="min-w-0 rounded-lg bg-[#f5f8fb] px-[9px] py-[7px]">
+                <dt className="text-[9px] text-[#74889c]">{dt}</dt>
+                <dd className={cn('mt-[3px] text-[11px] font-bold break-words text-[#294b68]', cls)}>{dd}</dd>
+              </div>
+            );
+            return (
+              <article key={r.id} className="rounded-xl border border-[#dce6ef] bg-white p-[13px]">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-[13px] font-bold text-[#203d59]">{r.document || label}</h3>
+                    <span className={cn('mt-[5px] inline-flex items-center rounded-full border px-2 py-[3px] text-[9px] font-extrabold tracking-[.02em]', COPY_CHIP[r.copyType])}>
+                      {copyLabel(r.copyType)}
+                    </span>
+                    <p className="mt-[3px] text-[10px] text-[#71859a]">
+                      {plantName ? `${plantName} · ` : ''}
+                      {r.authority || 'Issuing authority not entered'}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-1.5">
+                    {([
+                      ['Upload Copy', () => uploaders.current.get(r.id)?.(), ''],
+                      ['Edit', () => openEdit(r), ''],
+                      ['Remove', () => {
+                        if (confirm(`Remove ${r.document || 'this compliance record'}?`)) del.mutate({ plantId: rowPlant, id: r.id });
+                      }, 'text-[#b42318]'],
+                    ] as const).map(([text, fn, cls]) => (
+                      <button
+                        key={text}
+                        type="button"
+                        disabled={text === 'Remove' && del.isPending}
+                        onClick={fn}
+                        className={cn('cursor-pointer rounded-[9px] border border-[#d5e0ec] bg-white px-2 py-[5px] text-[10px] font-bold text-[#2459bd]', cls)}
+                      >
+                        {text === 'Upload Copy' && <UploadCloud className="mr-1 inline size-3" />}
+                        {text}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <p className="text-ink-500 mt-0.5 text-xs">{r.authority || 'Issuing authority not entered'}</p>
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <Button type="button" variant="secondary" size="sm" onClick={() => openEdit(r)}>
-                  <Pencil className="size-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={del.isPending}
-                  onClick={() => {
-                    if (confirm(`Remove ${r.document}? This cannot be undone.`))
-                      del.mutate({ plantId: plantId ?? r.plantId ?? target, id: r.id });
-                  }}
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
-              </div>
-            </div>
-            <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Row label="Valid from">{fmtDate(r.validFrom)}</Row>
-              <Row label="Expiry">{fmtDate(r.expiry)}</Row>
-              <Row label="Status">
-                <StatusBadge r={r} />
-              </Row>
-              {isBg && <Row label="BG value">{fmtMoney(r.bgValue)}</Row>}
-              {isInsurance && <Row label="Sum assured">{fmtMoney(r.sumAssuredValue)}</Row>}
-            </div>
-            {r.notes && <p className="text-ink-500 mt-2 text-xs">{r.notes}</p>}
-            <RecordDocuments plantId={plantId ?? r.plantId ?? target} recordId={r.id} />
-          </div>
-        ))}
+                <RecordDocuments plantId={rowPlant} recordId={r.id} uploadRef={(fn) => uploaders.current.set(r.id, fn)} />
+                <dl className="mt-[11px] grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(120px,1fr))]">
+                  {cell('Document Code Number', r.codeNo || '—')}
+                  {cell('Valid from', fmtDmy(r.validFrom))}
+                  {cell('Expiry date', fmtDmy(r.expiry))}
+                  <div className="min-w-0 rounded-lg bg-[#f5f8fb] px-[9px] py-[7px]">
+                    <dt className="text-[9px] text-[#74889c]">Renewal status</dt>
+                    <dd className="mt-[3px]">
+                      <span className={cn('inline-flex items-center rounded-full px-[9px] py-[5px] text-[10px] font-extrabold', PILL[st.key])}>{st.label}</span>
+                    </dd>
+                  </div>
+                  {cell('Applicability', r.applicability === 'not_applicable' ? 'Not Applicable' : 'Applicable')}
+                  {cell('Copy type', copyLabel(r.copyType))}
+                  {isBg && cell('BG Number', r.bgNumber || '—')}
+                  {isBg && cell('BG Value', fmtAmount(r.bgValue) || '—')}
+                  {isInsurance && cell('Policy Number', r.policyNumber || '—')}
+                  {isInsurance && cell('Sum Assured Value', fmtAmount(r.sumAssuredValue) || '—')}
+                  {isInsurance && cell('Premium Amount', fmtAmount(r.premiumAmount) || '—')}
+                  {isInsurance && isWorkmenCompensation(r.document) && cell('Persons Insured No', r.personsInsuredNo ?? '—')}
+                </dl>
+                {r.notes && <p className="mt-2 text-[10px] text-[#71859a]">{r.notes}</p>}
+              </article>
+            );
+          })}
+        </div>
 
-        {editing !== null ? (
-          <div className="rounded-card border-line bg-canvas border border-dashed p-3">
-            <h4 className="text-ink-700 mb-2 text-sm font-semibold">
-              {editing === 'new' ? 'Add a compliance record' : 'Edit record'}
-            </h4>
-            {error && <p className="text-danger-600 mb-2 text-xs font-medium">{error}</p>}
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {!plantId && plants && (
-                <Field label="Plant" required className="sm:col-span-2">
-                  <Select
-                    value={target}
-                    onValueChange={setTarget}
-                    disabled={editing !== 'new'}
-                    options={plants.map((p) => ({ value: p.plantId, label: p.name }))}
-                  />
-                </Field>
+        <details
+          className="rounded-xl border border-[#d9e4ef] bg-[#f7f9fc]"
+          open={startOpen}
+          onToggle={(e) => setEditorOpen((e.currentTarget as HTMLDetailsElement).open)}
+        >
+          <summary
+            className="cursor-pointer list-none rounded-xl px-[11px] py-2 text-xs font-bold text-[#2459bd]"
+            onClick={(e) => {
+              // The tracker opens the blank form when you click the heading while it is closed.
+              if (!startOpen) { e.preventDefault(); openAdd(); }
+            }}
+          >
+            {isNew ? 'Add a compliance record' : 'Edit compliance record'}
+          </summary>
+          <form
+            className="grid gap-2.5 border-t border-[#dce6ef] p-[13px] sm:grid-cols-2"
+            onSubmit={(e) => { e.preventDefault(); void save(); }}
+          >
+            {error && <p className="text-[11px] font-semibold text-[#b42318] sm:col-span-2">{error}</p>}
+            {withPlant && plants && (
+              <Label text="Plant" wide>
+                <select className={INPUT} value={target} disabled={!isNew} onChange={(e) => setTarget(e.target.value)}>
+                  {plants.map((p) => <option key={p.plantId} value={p.plantId}>{p.name}</option>)}
+                </select>
+              </Label>
+            )}
+            <Label text="Copy Type">
+              <select
+                className={INPUT}
+                value={form.copyType}
+                onChange={(e) => {
+                  const copyType = e.target.value as CopyType;
+                  set({ copyType });
+                  maybePrefill(copyType, form.document);
+                }}
+              >
+                {(['original', 'renewal', 'amendment', 'new'] as const).map((c) => <option key={c} value={c}>{copyLabel(c)}</option>)}
+              </select>
+            </Label>
+            <Label text="Document / Policy Name">
+              <DocumentPicker
+                value={form.document}
+                names={savedNames}
+                onChange={(document) => set({ document })}
+                onCommit={(document) => maybePrefill(form.copyType, document)}
+              />
+            </Label>
+            <Label text="Document Code Number">
+              <input className={INPUT} value={code?.codeNo ?? ''} placeholder="Auto-generated" readOnly />
+            </Label>
+            <Label text="Issuing Authority">
+              <input className={INPUT} value={form.authority} maxLength={200} placeholder="Authority / insurer / bank" onChange={(e) => set({ authority: e.target.value })} />
+            </Label>
+            <Label text="BG Number" hidden={!isBg}>
+              <input className={INPUT} value={form.bgNumber} maxLength={80} placeholder="Bank Guarantee number" onChange={(e) => set({ bgNumber: e.target.value })} />
+            </Label>
+            <Label text="BG Value" hidden={!isBg}>
+              <AmountInput value={form.bgValue} onChange={(bgValue) => set({ bgValue })} />
+            </Label>
+            <Label text="Policy Number" hidden={!isInsurance}>
+              <input className={INPUT} value={form.policyNumber} maxLength={80} placeholder="Insurance policy number" onChange={(e) => set({ policyNumber: e.target.value })} />
+            </Label>
+            <Label text="Sum Assured Value" hidden={!isInsurance}>
+              <AmountInput value={form.sumAssuredValue} onChange={(sumAssuredValue) => set({ sumAssuredValue })} />
+            </Label>
+            <Label text="Premium Amount" hidden={!isInsurance}>
+              <AmountInput value={form.premiumAmount} onChange={(premiumAmount) => set({ premiumAmount })} />
+            </Label>
+            <Label text="Persons Insured No" hidden={!(isInsurance && isWorkmenCompensation(form.document))}>
+              <input className={INPUT} type="number" min={0} step={1} value={form.personsInsuredNo} placeholder="Number of persons insured" onChange={(e) => set({ personsInsuredNo: e.target.value })} />
+            </Label>
+            <Label text="Valid From">
+              <input className={INPUT} inputMode="numeric" maxLength={10} placeholder="DD-MM-YYYY" value={form.validFrom} onChange={(e) => set({ validFrom: e.target.value })} />
+            </Label>
+            <Label text="Expiry / Renewal Date">
+              <input className={INPUT} inputMode="numeric" maxLength={10} placeholder="DD-MM-YYYY" value={form.expiry} onChange={(e) => set({ expiry: e.target.value })} />
+            </Label>
+            <Label text="Applicability">
+              <select className={INPUT} value={form.applicability} onChange={(e) => set({ applicability: e.target.value as Applicability })}>
+                <option value="applicable">Applicable</option>
+                <option value="not_applicable">Not Applicable</option>
+              </select>
+            </Label>
+            <Label text="Notes" wide>
+              <textarea className={cn(INPUT, 'min-h-16 resize-y')} maxLength={1000} placeholder="Coverage, renewal steps, or other useful notes" value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
+            </Label>
+            <div className="flex items-center gap-2 sm:col-span-2">
+              <button
+                type="submit"
+                disabled={busy}
+                className="cursor-pointer rounded-[9px] bg-gradient-to-br from-[#2157ca] to-[#347ce2] px-3.5 py-[9px] text-[11px] font-bold text-white disabled:opacity-60"
+              >
+                {busy && <Spinner className="mr-1.5 inline size-3.5" />}
+                Save Record
+              </button>
+              {!isNew && (
+                <button type="button" className="cursor-pointer rounded-[9px] border border-[#d5e0ec] bg-white px-3.5 py-[9px] text-[11px] font-bold text-[#2459bd]"
+                  onClick={() => { setEditing(null); setEditorOpen(false); setError(null); setForm(BLANK_FORM); }}>
+                  Cancel
+                </button>
               )}
-              <Field label="Copy type" required>
-                <Select
-                  value={form.copyType}
-                  onValueChange={(v) => set({ copyType: v as CopyType })}
-                  options={[...COPY_TYPE_OPTIONS]}
-                />
-              </Field>
-              <Field label="Document / policy name" required>
-                <Input value={form.document} onChange={(e) => set({ document: e.target.value })} maxLength={200} />
-              </Field>
-              <Field label="Issuing authority">
-                <Input value={form.authority} onChange={(e) => set({ authority: e.target.value })} maxLength={200} />
-              </Field>
-              {isBg && (
-                <>
-                  <Field label="BG number">
-                    <Input value={form.bgNumber} onChange={(e) => set({ bgNumber: e.target.value })} maxLength={80} />
-                  </Field>
-                  <Field label="BG value">
-                    <Input
-                      inputMode="decimal"
-                      value={form.bgValue}
-                      onChange={(e) => set({ bgValue: e.target.value })}
-                      placeholder="e.g. 1000000"
-                    />
-                  </Field>
-                </>
-              )}
-              {isInsurance && (
-                <>
-                  <Field label="Policy number">
-                    <Input
-                      value={form.policyNumber}
-                      onChange={(e) => set({ policyNumber: e.target.value })}
-                      maxLength={80}
-                    />
-                  </Field>
-                  <Field label="Sum assured value">
-                    <Input
-                      inputMode="decimal"
-                      value={form.sumAssuredValue}
-                      onChange={(e) => set({ sumAssuredValue: e.target.value })}
-                      placeholder="e.g. 1000000"
-                    />
-                  </Field>
-                  <Field label="Premium amount">
-                    <Input
-                      inputMode="decimal"
-                      value={form.premiumAmount}
-                      onChange={(e) => set({ premiumAmount: e.target.value })}
-                      placeholder="e.g. 15000"
-                    />
-                  </Field>
-                  <Field label="Persons insured (if applicable)">
-                    <Input
-                      inputMode="numeric"
-                      value={form.personsInsuredNo}
-                      onChange={(e) => set({ personsInsuredNo: e.target.value })}
-                    />
-                  </Field>
-                </>
-              )}
-              <Field label="Valid from">
-                <DateField value={form.validFrom} onChange={(d) => set({ validFrom: d })} clearable />
-              </Field>
-              <Field label="Expiry / renewal date">
-                <DateField value={form.expiry} onChange={(d) => set({ expiry: d })} clearable />
-              </Field>
-              <Field label="Applicability">
-                <Select
-                  value={form.applicability}
-                  onValueChange={(v) => set({ applicability: v as Applicability })}
-                  options={[
-                    { value: 'applicable', label: 'Applicable' },
-                    { value: 'not_applicable', label: 'Not Applicable' },
-                  ]}
-                />
-              </Field>
-              <Field label="Notes" className="sm:col-span-2">
-                <Textarea value={form.notes} onChange={(e) => set({ notes: e.target.value })} maxLength={1000} />
-              </Field>
             </div>
-            <div className="mt-3 flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setEditing(null)}>
-                Cancel
-              </Button>
-              <Button type="button" onClick={() => void save()} disabled={busy}>
-                {busy && <Spinner className="size-4" />}
-                Save record
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <Button type="button" variant="secondary" onClick={openAdd}>
-            <Plus className="size-4" />
-            Add a compliance record
-          </Button>
-        )}
+          </form>
+        </details>
       </div>
     </Modal>
+  );
+}
+
+/** Amount: raw digits while typing, Indian grouping (10,00,000) once you leave the field. */
+function AmountInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <input
+      className={INPUT}
+      type="text"
+      inputMode="decimal"
+      placeholder="e.g. 10,00,000"
+      value={value}
+      onFocus={(e) => onChange(rawAmount(e.target.value))}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={(e) => onChange(fmtAmount(e.target.value))}
+    />
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The two places the group is shown
+// ---------------------------------------------------------------------------------------------------------------------
+
+function Grid({ records, onOpen }: { records: ComplianceRecord[]; onOpen: (k: ComplianceKind) => void }) {
+  return (
+    <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+      {COMPLIANCE_KINDS.map((k) => (
+        <KindCard key={k.id} label={k.label} records={records.filter((r) => r.kind === k.id)} onOpen={() => onOpen(k.id)} />
+      ))}
+    </div>
   );
 }
 
@@ -493,26 +633,19 @@ export function StatutoryComplianceSection({ plantId }: { plantId: string }) {
   const q = useCompliance(plantId);
   const [openKind, setOpenKind] = useState<ComplianceKind | null>(null);
   const records = q.data ?? [];
-  const byKind = (k: ComplianceKind) => records.filter((r) => r.kind === k);
 
   if (q.isLoading) return <Skeleton className="rounded-card h-40" />;
   if (q.isError) {
-    return (
-      <EmptyState icon={<ClipboardList />} title="Could not load compliance records" description={errorMessage(q.error)} />
-    );
+    return <EmptyState icon={<ClipboardList />} title="Could not load compliance records" description={errorMessage(q.error)} />;
   }
-
   return (
     <>
-      <div className={cn('grid gap-3 sm:grid-cols-2 xl:grid-cols-3')}>
-        {COMPLIANCE_KINDS.map((k) => (
-          <KindCard key={k.id} label={k.label} records={byKind(k.id)} onOpen={() => setOpenKind(k.id)} />
-        ))}
-      </div>
+      <Grid records={records} onOpen={setOpenKind} />
       <ComplianceDetailModal
         plantId={plantId}
         kind={openKind}
-        records={openKind ? byKind(openKind) : []}
+        records={openKind ? records.filter((r) => r.kind === openKind) : []}
+        allRecords={records}
         onOpenChange={(o) => !o && setOpenKind(null)}
       />
     </>
@@ -524,26 +657,19 @@ export function StatutoryComplianceAcross({ plants }: { plants: Array<{ plantId:
   const q = useComplianceAcross(plants.map((p) => p.plantId));
   const [openKind, setOpenKind] = useState<ComplianceKind | null>(null);
   const records = q.data ?? [];
-  const byKind = (k: ComplianceKind) => records.filter((r) => r.kind === k);
 
   if (q.isLoading) return <Skeleton className="rounded-card h-40" />;
   if (q.isError) {
-    return (
-      <EmptyState icon={<ClipboardList />} title="Could not load compliance records" description={errorMessage(q.error)} />
-    );
+    return <EmptyState icon={<ClipboardList />} title="Could not load compliance records" description={errorMessage(q.error)} />;
   }
-
   return (
     <>
-      <div className={cn('grid gap-3 sm:grid-cols-2 xl:grid-cols-3')}>
-        {COMPLIANCE_KINDS.map((k) => (
-          <KindCard key={k.id} label={k.label} records={byKind(k.id)} onOpen={() => setOpenKind(k.id)} />
-        ))}
-      </div>
+      <Grid records={records} onOpen={setOpenKind} />
       <ComplianceDetailModal
         plants={plants}
         kind={openKind}
-        records={openKind ? byKind(openKind) : []}
+        records={openKind ? records.filter((r) => r.kind === openKind) : []}
+        allRecords={records}
         onOpenChange={(o) => !o && setOpenKind(null)}
       />
     </>
