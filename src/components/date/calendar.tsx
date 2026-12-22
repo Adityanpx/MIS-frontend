@@ -15,17 +15,15 @@ export function Calendar({ large, ...props }: DayPickerProps & { large?: boolean
       classNames={{
         root: 'relative select-none',
         months: 'relative flex flex-col gap-6 sm:flex-row',
-        month: large ? 'space-y-4' : 'space-y-3',
-        month_caption: large ? 'flex h-11 items-center justify-center' : 'flex h-9 items-center justify-center',
-        caption_label: large
-          ? 'flex items-center gap-1 text-[15px] font-semibold text-ink-900 [&>svg]:size-4'
-          : 'text-sm font-semibold text-ink-900',
+        month: large ? 'space-y-2' : 'space-y-3',
+        month_caption: large ? 'flex h-10 items-center justify-center' : 'flex h-9 items-center justify-center',
+        caption_label: large ? 'hidden' : 'text-sm font-semibold text-ink-900', // large: the visible month / year selects replace it
         dropdowns: 'flex items-center justify-center gap-2',
-        dropdown_root:
-          'relative rounded-lg border border-line bg-canvas px-3 py-1.5 hover:border-ink-300 has-focus:border-brand-500 has-focus:ring-4 has-focus:ring-brand-500/12',
-        dropdown: 'absolute inset-0 cursor-pointer opacity-0',
+        dropdown_root: 'relative',
+        dropdown:
+          'cursor-pointer rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-sm font-semibold text-ink-900 outline-none hover:border-ink-300 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/12',
         nav: large
-          ? 'absolute inset-x-0 top-0 z-10 flex h-11 items-center justify-between'
+          ? 'absolute inset-x-0 top-0 z-10 flex h-10 items-center justify-between'
           : 'absolute inset-x-0 top-0 z-10 flex h-9 items-center justify-between',
         button_previous:
           'grid size-9 place-items-center rounded-full text-ink-700 transition-colors hover:bg-muted-bg disabled:opacity-30',
@@ -34,11 +32,11 @@ export function Calendar({ large, ...props }: DayPickerProps & { large?: boolean
         month_grid: 'w-full border-collapse',
         weekdays: '',
         weekday: large
-          ? 'h-10 w-12 text-xs font-semibold uppercase tracking-wide text-ink-400'
+          ? 'h-8 w-10 text-[11px] font-semibold uppercase tracking-wide text-ink-400'
           : 'h-8 w-9 text-[11px] font-medium uppercase tracking-wide text-ink-400',
         week: '',
-        day: large ? 'p-0 text-center text-[15px]' : 'p-0 text-center text-sm',
-        day_button: `mx-auto my-0.5 grid ${large ? 'size-12' : 'size-9'} place-items-center rounded-full text-ink-700 tabular transition-colors hover:bg-muted-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500`,
+        day: 'p-0 text-center text-sm',
+        day_button: `mx-auto my-0.5 grid ${large ? 'size-10' : 'size-9'} place-items-center rounded-full text-ink-700 tabular transition-colors hover:bg-muted-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500`,
         selected:
           '[&>button]:bg-brand-500 [&>button]:font-semibold [&>button]:text-white [&>button]:hover:bg-brand-600',
         range_start: 'rounded-l-full bg-brand-50',

@@ -85,7 +85,7 @@ export function TypedDateField({
       </PopoverAnchor>
       <PopoverContent
         align="start"
-        className="w-auto p-4"
+        className="w-auto p-3"
         // Keep the cursor in the box so typing carries on, and don't treat a click on the box itself as "outside".
         onOpenAutoFocus={(e) => e.preventDefault()}
         onInteractOutside={(e) => {
@@ -104,7 +104,7 @@ export function TypedDateField({
             setOpen(false);
           }}
         />
-        <div className="border-line mt-3 flex items-center justify-between border-t pt-3">
+        <div className="border-line mt-2 flex items-center justify-between border-t pt-2">
           <button
             type="button"
             className="cursor-pointer rounded-lg px-3 py-1.5 text-[13px] font-semibold text-[#b42318] hover:bg-[#fff0ef]"
