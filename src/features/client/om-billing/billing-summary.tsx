@@ -122,9 +122,8 @@ function BillingCard({
         ))}
       </div>
 
-      <div className="border-line text-ink-400 mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[11px]">
+      <div className="border-line text-ink-400 mt-4 border-t pt-3 text-[11px]">
         <span>{foot}</span>
-        <span>Open ledger and registers</span>
       </div>
     </Card>
   );
