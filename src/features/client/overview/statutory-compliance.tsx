@@ -2,6 +2,7 @@
 
 import { ClipboardList, Download, Plus, UploadCloud } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { TypedDateField } from '@/components/date/typed-date-field';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/dialog';
 import { EmptyState, Skeleton, Spinner } from '@/components/ui/misc';
@@ -127,28 +128,28 @@ function RecordDocuments({ plantId, recordId, uploadRef }: { plantId: string; re
       {q.isLoading ? (
         <Skeleton className="h-6 rounded" />
       ) : !q.data?.length ? (
-        <div className="text-[10px] font-extrabold text-[#60758c]">
+        <div className="text-[12px] font-extrabold text-[#60758c]">
           {upload.isPending ? 'Uploading…' : 'No document copies uploaded yet'}
         </div>
       ) : (
         <>
-          <div className="text-[10px] font-extrabold text-[#60758c]">
+          <div className="text-[12px] font-extrabold text-[#60758c]">
             Document history · {q.data.length} {q.data.length === 1 ? 'copy' : 'copies'}
             {upload.isPending ? ' · uploading…' : ''}
           </div>
           {q.data.map((d) => (
             <div key={d.id} className="flex items-center justify-between gap-2.5 rounded-lg bg-white px-2 py-[7px]">
               <span className="grid min-w-0">
-                <b className="text-[10px] text-[#294b68]">
+                <b className="text-[12px] text-[#294b68]">
                   Version {d.version} · {d.version === 1 ? 'Original' : 'Renewed copy'}
                 </b>
-                <small className="text-[9px] break-words text-[#71859a]">
+                <small className="text-[11px] break-words text-[#71859a]">
                   {d.fileName} · {fmtDateTime(d.uploadedAt)}
                 </small>
               </span>
               <button
                 type="button"
-                className="shrink-0 cursor-pointer rounded-[7px] border border-[#d5e0ec] bg-[#f4f8ff] px-[9px] py-1.5 text-[10px] font-bold text-[#2459bd]"
+                className="shrink-0 cursor-pointer rounded-[7px] border border-[#d5e0ec] bg-[#f4f8ff] px-[9px] py-1.5 text-[12px] font-bold text-[#2459bd]"
                 onClick={() => void openComplianceDocument(plantId, recordId, d.id)}
               >
                 <Download className="mr-1 inline size-3" />
@@ -210,14 +211,14 @@ const numOrNull = (s: string) => (rawAmount(s) === '' ? null : Number(rawAmount(
 function Label({ text, hidden, wide, children }: { text: string; hidden?: boolean; wide?: boolean; children: ReactNode }) {
   if (hidden) return null;
   return (
-    <label className={cn('grid gap-1 text-[10px] font-bold text-[#60758c]', wide && 'sm:col-span-2')}>
+    <label className={cn('grid gap-1 text-[12px] font-bold text-[#60758c]', wide && 'sm:col-span-2')}>
       {text}
       {children}
     </label>
   );
 }
 const INPUT =
-  'min-h-9 w-full rounded-lg border border-[#d4dfeb] bg-white px-[9px] py-2 text-[11px] text-[#263f58] outline-none placeholder:text-[#9db0c3] focus:border-[#347ce2] read-only:bg-[#f1f5f9]';
+  'min-h-10 w-full rounded-lg border border-[#d4dfeb] bg-white px-[9px] py-2 text-[13px] text-[#263f58] outline-none placeholder:text-[#9db0c3] focus:border-[#347ce2] read-only:bg-[#f1f5f9]';
 
 /** Document / policy name: type a new one or pick one already saved for this card (▾). */
 function DocumentPicker({ value, names, onChange, onCommit }: {
@@ -258,7 +259,7 @@ function DocumentPicker({ value, names, onChange, onCommit }: {
               <button
                 key={n}
                 type="button"
-                className="block w-full cursor-pointer rounded-md px-[9px] py-2 text-left text-[11px] text-[#294b68] hover:bg-[#edf5ff]"
+                className="block w-full cursor-pointer rounded-md px-[9px] py-2 text-left text-[13px] text-[#294b68] hover:bg-[#edf5ff]"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => { onChange(n); onCommit(n); setOpen(false); }}
               >
@@ -266,7 +267,7 @@ function DocumentPicker({ value, names, onChange, onCommit }: {
               </button>
             ))
           ) : (
-            <div className="px-[9px] py-2 text-[10px] text-[#71859a]">No saved documents match. You can enter a new name.</div>
+            <div className="px-[9px] py-2 text-[12px] text-[#71859a]">No saved documents match. You can enter a new name.</div>
           )}
         </div>
       )}
@@ -406,7 +407,7 @@ export function ComplianceDetailModal({
       open={kind !== null}
       onOpenChange={close}
       size="2xl"
-      title={<span className="text-[21px] font-bold text-[#174bff]">{label}</span>}
+      title={<span className="text-[24px] font-bold text-[#174bff]">{label}</span>}
       description={`${records.length} tracked ${records.length === 1 ? 'record' : 'records'}`}
       footer={
         <>
@@ -418,13 +419,13 @@ export function ComplianceDetailModal({
     >
       <div className="max-h-[65vh] space-y-3 overflow-y-auto pr-1">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-[10px] text-[#71859a]">
+          <p className="text-[12px] text-[#71859a]">
             Renewal status is calculated from the expiry date; due soon means within 60 days.
           </p>
           <button
             type="button"
             onClick={openAdd}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[9px] bg-gradient-to-br from-[#2157ca] to-[#347ce2] px-3.5 py-[9px] text-[11px] font-bold text-white"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[9px] bg-gradient-to-br from-[#2157ca] to-[#347ce2] px-3.5 py-[9px] text-[13px] font-bold text-white"
           >
             <Plus className="size-3.5" />
             Add a compliance record
@@ -432,7 +433,7 @@ export function ComplianceDetailModal({
         </div>
 
         {sorted.length === 0 && (
-          <div className="rounded-[11px] border border-dashed border-[#c9d9e8] bg-white p-4 text-[11px] text-[#71859a]">
+          <div className="rounded-[11px] border border-dashed border-[#c9d9e8] bg-white p-4 text-[13px] text-[#71859a]">
             No {label} records entered yet. Add the document details below to start tracking expiry and renewal dates.
           </div>
         )}
@@ -444,19 +445,19 @@ export function ComplianceDetailModal({
             const rowPlant = plantId ?? r.plantId ?? target;
             const cell = (dt: string, dd: ReactNode, cls?: string) => (
               <div className="min-w-0 rounded-lg bg-[#f5f8fb] px-[9px] py-[7px]">
-                <dt className="text-[9px] text-[#74889c]">{dt}</dt>
-                <dd className={cn('mt-[3px] text-[11px] font-bold break-words text-[#294b68]', cls)}>{dd}</dd>
+                <dt className="text-[11px] text-[#74889c]">{dt}</dt>
+                <dd className={cn('mt-[3px] text-[13px] font-bold break-words text-[#294b68]', cls)}>{dd}</dd>
               </div>
             );
             return (
               <article key={r.id} className="rounded-xl border border-[#dce6ef] bg-white p-[13px]">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="text-[13px] font-bold text-[#203d59]">{r.document || label}</h3>
-                    <span className={cn('mt-[5px] inline-flex items-center rounded-full border px-2 py-[3px] text-[9px] font-extrabold tracking-[.02em]', COPY_CHIP[r.copyType])}>
+                    <h3 className="text-[15px] font-bold text-[#203d59]">{r.document || label}</h3>
+                    <span className={cn('mt-[5px] inline-flex items-center rounded-full border px-2 py-[3px] text-[11px] font-extrabold tracking-[.02em]', COPY_CHIP[r.copyType])}>
                       {copyLabel(r.copyType)}
                     </span>
-                    <p className="mt-[3px] text-[10px] text-[#71859a]">
+                    <p className="mt-[3px] text-[12px] text-[#71859a]">
                       {plantName ? `${plantName} · ` : ''}
                       {r.authority || 'Issuing authority not entered'}
                     </p>
@@ -474,7 +475,7 @@ export function ComplianceDetailModal({
                         type="button"
                         disabled={text === 'Remove' && del.isPending}
                         onClick={fn}
-                        className={cn('cursor-pointer rounded-[9px] border border-[#d5e0ec] bg-white px-2 py-[5px] text-[10px] font-bold text-[#2459bd]', cls)}
+                        className={cn('cursor-pointer rounded-[9px] border border-[#d5e0ec] bg-white px-2 py-[5px] text-[12px] font-bold text-[#2459bd]', cls)}
                       >
                         {text === 'Upload Copy' && <UploadCloud className="mr-1 inline size-3" />}
                         {text}
@@ -483,14 +484,14 @@ export function ComplianceDetailModal({
                   </div>
                 </div>
                 <RecordDocuments plantId={rowPlant} recordId={r.id} uploadRef={(fn) => uploaders.current.set(r.id, fn)} />
-                <dl className="mt-[11px] grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(120px,1fr))]">
+                <dl className="mt-[11px] grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(150px,1fr))]">
                   {cell('Document Code Number', r.codeNo || '—')}
                   {cell('Valid from', fmtDmy(r.validFrom))}
                   {cell('Expiry date', fmtDmy(r.expiry))}
                   <div className="min-w-0 rounded-lg bg-[#f5f8fb] px-[9px] py-[7px]">
-                    <dt className="text-[9px] text-[#74889c]">Renewal status</dt>
+                    <dt className="text-[11px] text-[#74889c]">Renewal status</dt>
                     <dd className="mt-[3px]">
-                      <span className={cn('inline-flex items-center rounded-full px-[9px] py-[5px] text-[10px] font-extrabold', PILL[st.key])}>{st.label}</span>
+                      <span className={cn('inline-flex items-center rounded-full px-[9px] py-[5px] text-[12px] font-extrabold', PILL[st.key])}>{st.label}</span>
                     </dd>
                   </div>
                   {cell('Applicability', r.applicability === 'not_applicable' ? 'Not Applicable' : 'Applicable')}
@@ -502,7 +503,7 @@ export function ComplianceDetailModal({
                   {isInsurance && cell('Premium Amount', fmtAmount(r.premiumAmount) || '—')}
                   {isInsurance && isWorkmenCompensation(r.document) && cell('Persons Insured No', r.personsInsuredNo ?? '—')}
                 </dl>
-                {r.notes && <p className="mt-2 text-[10px] text-[#71859a]">{r.notes}</p>}
+                {r.notes && <p className="mt-2 text-[12px] text-[#71859a]">{r.notes}</p>}
               </article>
             );
           })}
@@ -515,7 +516,7 @@ export function ComplianceDetailModal({
           onToggle={(e) => setEditorOpen((e.currentTarget as HTMLDetailsElement).open)}
         >
           <summary
-            className="cursor-pointer list-none rounded-xl px-[11px] py-2 text-xs font-bold text-[#2459bd]"
+            className="cursor-pointer list-none rounded-xl px-[11px] py-2 text-sm font-bold text-[#2459bd]"
             onClick={(e) => {
               // The tracker opens the blank form when you click the heading while it is closed.
               if (!startOpen) { e.preventDefault(); openAdd(); }
@@ -527,7 +528,7 @@ export function ComplianceDetailModal({
             className="grid gap-2.5 border-t border-[#dce6ef] p-[13px] sm:grid-cols-2"
             onSubmit={(e) => { e.preventDefault(); void save(); }}
           >
-            {error && <p className="text-[11px] font-semibold text-[#b42318] sm:col-span-2">{error}</p>}
+            {error && <p className="text-[13px] font-semibold text-[#b42318] sm:col-span-2">{error}</p>}
             {withPlant && plants && (
               <Label text="Plant" wide>
                 <select className={INPUT} value={target} disabled={!isNew} onChange={(e) => setTarget(e.target.value)}>
@@ -581,31 +582,50 @@ export function ComplianceDetailModal({
               <input className={INPUT} type="number" min={0} step={1} value={form.personsInsuredNo} placeholder="Number of persons insured" onChange={(e) => set({ personsInsuredNo: e.target.value })} />
             </Label>
             <Label text="Valid From">
-              <input className={INPUT} inputMode="numeric" maxLength={10} placeholder="DD-MM-YYYY" value={form.validFrom} onChange={(e) => set({ validFrom: e.target.value })} />
+              <TypedDateField value={form.validFrom} onChange={(validFrom) => set({ validFrom })} />
             </Label>
             <Label text="Expiry / Renewal Date">
-              <input className={INPUT} inputMode="numeric" maxLength={10} placeholder="DD-MM-YYYY" value={form.expiry} onChange={(e) => set({ expiry: e.target.value })} />
+              <TypedDateField value={form.expiry} onChange={(expiry) => set({ expiry })} />
             </Label>
-            <Label text="Applicability">
-              <select className={INPUT} value={form.applicability} onChange={(e) => set({ applicability: e.target.value as Applicability })}>
-                <option value="applicable">Applicable</option>
-                <option value="not_applicable">Not Applicable</option>
-              </select>
-            </Label>
+            <div className="grid gap-1 text-[12px] font-bold text-[#60758c]">
+              Applicability
+              <div className="flex min-h-10 flex-wrap items-center gap-2.5">
+                {([['applicable', 'Applicable'], ['not_applicable', 'Not Applicable']] as const).map(([v, text]) => {
+                  const on = form.applicability === v;
+                  return (
+                    <label
+                      key={v}
+                      className={cn(
+                        'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[15px] font-semibold transition-colors',
+                        on ? 'border-[#347ce2] bg-[#eff5fc] text-[#2459bd]' : 'border-[#d4dfeb] bg-white text-[#526579] hover:border-[#a8c0e6]',
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-4 cursor-pointer accent-[#2157ca]"
+                        checked={on}
+                        onChange={() => set({ applicability: v })}
+                      />
+                      {text}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
             <Label text="Notes" wide>
-              <textarea className={cn(INPUT, 'min-h-16 resize-y')} maxLength={1000} placeholder="Coverage, renewal steps, or other useful notes" value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
+              <textarea className={cn(INPUT, 'min-h-20 resize-y')} maxLength={1000} placeholder="Coverage, renewal steps, or other useful notes" value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
             </Label>
             <div className="flex items-center gap-2 sm:col-span-2">
               <button
                 type="submit"
                 disabled={busy}
-                className="cursor-pointer rounded-[9px] bg-gradient-to-br from-[#2157ca] to-[#347ce2] px-3.5 py-[9px] text-[11px] font-bold text-white disabled:opacity-60"
+                className="cursor-pointer rounded-[9px] bg-gradient-to-br from-[#2157ca] to-[#347ce2] px-3.5 py-[9px] text-[13px] font-bold text-white disabled:opacity-60"
               >
                 {busy && <Spinner className="mr-1.5 inline size-3.5" />}
                 Save Record
               </button>
               {!isNew && (
-                <button type="button" className="cursor-pointer rounded-[9px] border border-[#d5e0ec] bg-white px-3.5 py-[9px] text-[11px] font-bold text-[#2459bd]"
+                <button type="button" className="cursor-pointer rounded-[9px] border border-[#d5e0ec] bg-white px-3.5 py-[9px] text-[13px] font-bold text-[#2459bd]"
                   onClick={() => { setEditing(null); setEditorOpen(false); setError(null); setForm(BLANK_FORM); }}>
                   Cancel
                 </button>
