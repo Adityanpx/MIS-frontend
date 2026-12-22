@@ -396,7 +396,7 @@ export function ComplianceDetailModal({
     <Modal
       open={kind !== null}
       onOpenChange={close}
-      size="xl"
+      size="2xl"
       title={<span className="text-[21px] font-bold text-[#174bff]">{label}</span>}
       description={`${records.length} tracked ${records.length === 1 ? 'record' : 'records'}`}
       footer={
