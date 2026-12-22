@@ -1,11 +1,9 @@
 'use client';
 
-import * as D from '@radix-ui/react-dialog';
-import { ChevronLeft, ChevronRight, Download, Factory, FileDown, X } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { ChevronLeft, ChevronRight, Factory } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
-import { EASE_OUT } from '@/components/motion/primitives';
 import { Button } from '@/components/ui/button';
+import { Modal } from '@/components/ui/dialog';
 import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { fmtNum } from '@/lib/format';
@@ -614,86 +612,48 @@ export function BillingDetailModal({
   };
 
   return (
-    <D.Root open={open} onOpenChange={(o) => !o && onMode(null)}>
-      <AnimatePresence>
-        {open && (
-          <D.Portal forceMount>
-            <D.Overlay asChild forceMount>
-              <motion.div
-                className="bg-ink-900/25 fixed inset-0 z-50 backdrop-blur-[6px]"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.2 }}
-              />
-            </D.Overlay>
-            <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4">
-              <D.Content asChild forceMount>
-                <motion.div
-                  className="border-line bg-surface shadow-float relative flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border focus:outline-none"
-                  initial={{ opacity: 0, scale: 0.96, y: 12 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.97, y: 8 }}
-                  transition={{ duration: 0.28, ease: EASE_OUT }}
-                >
-                  <div className="border-line flex flex-wrap items-start justify-between gap-3 border-b px-6 py-5">
-                    <div className="min-w-0">
-                      <D.Title className="text-ink-900 text-xl font-semibold tracking-tight">{title}</D.Title>
-                      <D.Description className="border-line text-ink-500 mt-2 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium">
-                        <span className="bg-success-500 inline-block size-2 shrink-0 rounded-full" />
-                        {subtitle}
-                      </D.Description>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {!isForm && (
-                        <>
-                          <Button variant="secondary" size="sm" disabled={!data} onClick={exportExcel}>
-                            <Download />
-                            Export Excel
-                          </Button>
-                          <Button variant="secondary" size="sm" disabled={!data} onClick={() => window.print()}>
-                            <FileDown />
-                            Export PDF
-                          </Button>
-                        </>
-                      )}
-                      <D.Close asChild>
-                        <Button variant="secondary" size="sm">
-                          <X />
-                          Close
-                        </Button>
-                      </D.Close>
-                    </div>
-                  </div>
-
-                  <div ref={body} className="bg-canvas min-h-0 flex-1 overflow-y-auto px-6 py-5">
-                    {isForm ? (
-                      <EntryForm mode={mode} onDone={() => onMode({ kind: 'ledger', scope: 'upto' })} />
-                    ) : q.isLoading ? (
-                      <div className="space-y-3">
-                        <Skeleton className="rounded-card h-40" />
-                        <Skeleton className="rounded-card h-40" />
-                      </div>
-                    ) : q.isError ? (
-                      <EmptyState
-                        icon={<Factory />}
-                        title="Could not load the billing details"
-                        description={errorMessage(q.error)}
-                      />
-                    ) : !data || data.plants.length === 0 ? (
-                      <EmptyState icon={<Factory />} title="No plants are selected." />
-                    ) : mode?.kind === 'aging' ? (
-                      <AgingBody data={data} bucket={mode.bucket} onMode={onMode} />
-                    ) : (
-                      <LedgerBody data={data} scope={mode?.kind === 'ledger' ? mode.scope : 'upto'} onMode={onMode} />
-                    )}
-                  </div>
-                </motion.div>
-              </D.Content>
-            </div>
-          </D.Portal>
+    <Modal
+      open={open}
+      onOpenChange={(o) => !o && onMode(null)}
+      size="2xl"
+      title={<span className="text-[24px] font-bold text-[#174bff]">{title}</span>}
+      description={subtitle}
+      footer={
+        <>
+          {!isForm && (
+            <>
+              <Button variant="secondary" disabled={!data} onClick={exportExcel}>
+                Export Excel
+              </Button>
+              <Button variant="secondary" disabled={!data} onClick={() => window.print()}>
+                Export PDF
+              </Button>
+            </>
+          )}
+          <Button variant="secondary" onClick={() => onMode(null)}>
+            Close
+          </Button>
+        </>
+      }
+    >
+      <div ref={body} className="max-h-[65vh] space-y-3 overflow-y-auto pr-1">
+        {isForm ? (
+          <EntryForm mode={mode} onDone={() => onMode({ kind: 'ledger', scope: 'upto' })} />
+        ) : q.isLoading ? (
+          <div className="space-y-3">
+            <Skeleton className="rounded-card h-40" />
+            <Skeleton className="rounded-card h-40" />
+          </div>
+        ) : q.isError ? (
+          <EmptyState icon={<Factory />} title="Could not load the billing details" description={errorMessage(q.error)} />
+        ) : !data || data.plants.length === 0 ? (
+          <EmptyState icon={<Factory />} title="No plants are selected." />
+        ) : mode?.kind === 'aging' ? (
+          <AgingBody data={data} bucket={mode.bucket} onMode={onMode} />
+        ) : (
+          <LedgerBody data={data} scope={mode?.kind === 'ledger' ? mode.scope : 'upto'} onMode={onMode} />
         )}
-      </AnimatePresence>
-    </D.Root>
+      </div>
+    </Modal>
   );
 }
