@@ -1,4 +1,4 @@
- 'use client';
+  'use client';
 
 import { BadgeCheck, Download, FileCheck2, FileUp, MinusCircle, Undo2 } from 'lucide-react';
 import Link from 'next/link';
