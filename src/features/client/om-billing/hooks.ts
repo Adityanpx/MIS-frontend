@@ -76,6 +76,7 @@ export type BillInput = {
   serviceFrom: string;
   serviceTo: string;
   submissionDate: string;
+  dueDays?: number;
   fixedCharge: number;
   variableCharge: number;
   gstRate?: number;

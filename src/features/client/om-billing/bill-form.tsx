@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { DateField } from '@/components/date/date-field';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -9,6 +9,7 @@ import { Input, Textarea } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { useClientAuth } from '@/lib/auth/client-auth';
 import type { BillInput } from './hooks';
 import { billDate, billMonth, rupee } from './money';
@@ -34,9 +35,23 @@ function monthEndIso(iso: string): string {
   return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 }
 
-const ReadOnly = ({ value }: { value: string }) => <Input readOnly tabIndex={-1} value={value} className="bg-canvas" />;
+const ReadOnly = ({ value, className }: { value: string; className?: string }) => (
+  <Input readOnly tabIndex={-1} value={value} className={cn('bg-canvas', className)} />
+);
 
-/** The client's "Add Monthly Bill" form: GST, total, certified amount and the due date (submission + 45 days) calculate live. */
+/** A tinted block of the form with a small title. */
+function Block({ title, tone, children }: { title?: string; tone: 'brand' | 'danger' | 'success'; children: ReactNode }) {
+  const bg = { brand: 'bg-brand-50/60 border-brand-100', danger: 'bg-danger-50/70 border-danger-100', success: 'bg-success-50/70 border-success-100' }[tone];
+  const ink = { brand: 'text-brand-700', danger: 'text-danger-600', success: 'text-success-600' }[tone];
+  return (
+    <div className={cn('rounded-2xl border p-4', bg)}>
+      {title && <h4 className={cn('mb-3 text-xs font-bold tracking-wide uppercase', ink)}>{title}</h4>}
+      <div className="grid gap-3 sm:grid-cols-2">{children}</div>
+    </div>
+  );
+}
+
+/** The client's "Add Monthly Bill" form: GST, total, certified amount and the due date (submission + the days entered) calculate live. */
 export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMutation }: BillFormProps) {
   const { profile } = useClientAuth();
   const plants = profile?.plants.filter((p) => p.setupStatus !== 'closed') ?? [];
@@ -47,6 +62,11 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
   const [submissionDate, setSubmissionDate] = useState<string | null>(editing?.submissionDate ?? null);
   const [serviceFrom, setServiceFrom] = useState<string | null>(editing?.serviceFrom ?? null);
   const [serviceTo, setServiceTo] = useState<string | null>(editing?.serviceTo ?? null);
+  const [dueDays, setDueDays] = useState(() => {
+    if (!editing) return '45';
+    const gap = Math.round((Date.parse(`${editing.dueDate}T00:00:00Z`) - Date.parse(`${editing.submissionDate}T00:00:00Z`)) / 86_400_000);
+    return String(Number.isFinite(gap) && gap >= 0 ? gap : 45);
+  });
   const [gstRate, setGstRate] = useState(editing ? String(Math.round(editing.gstRate * 10000) / 100) : '18');
   const [fixedCharge, setFixedCharge] = useState(editing ? String(editing.fixedCharge) : '');
   const [variableCharge, setVariableCharge] = useState(editing ? String(editing.variableCharge) : '');
@@ -80,7 +100,10 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
     num(otherDeduction) +
     num(withholdReleased);
   const certified = netPayable - num(shortCertified);
-  const dueDate = submissionDate ? addDaysIso(submissionDate, 45) : null;
+  const totalDeduction =
+    num(sdDeduction) + num(statutoryDeduction) + num(penaltyDeduction) + num(withholdDeduction) + num(otherDeduction);
+  const daysOk = /^\d{1,4}$/.test(dueDays.trim()) && Number(dueDays) <= 3650;
+  const dueDate = submissionDate && daysOk ? addDaysIso(submissionDate, Number(dueDays)) : null;
 
   function pickServiceFrom(d: string | null) {
     setServiceFrom(d);
@@ -93,6 +116,7 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
     if (!serviceFrom || !serviceTo) return setError('Enter the service period (from and to).');
     if (serviceTo < serviceFrom) return setError('Service To must not be before Service From.');
     if (!submissionDate) return setError('Enter the submission date.');
+    if (!daysOk) return setError('Enter the payment due days as a whole number (0 to 3650).');
     if (!fixedCharge && !variableCharge) return setError('Enter at least a fixed or variable amount.');
     setError(null);
     const body = {
@@ -100,6 +124,7 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
       serviceFrom,
       serviceTo,
       submissionDate,
+      dueDays: Number(dueDays),
       gstRate: rate,
       fixedCharge: num(fixedCharge),
       variableCharge: num(variableCharge),
@@ -125,105 +150,111 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
     <Card className="border-dashed p-5">
       {error && <p className="text-danger-600 mb-3 text-xs font-medium">{error}</p>}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {isCA && plants.length > 1 && !editing && (
-          <Field label="Plant" required>
-            <Select
-              value={plantId}
-              onValueChange={setPlantId}
-              options={plants.map((p) => ({ value: p.plantId, label: `${p.name} (${p.code})` }))}
-            />
+      <div className="space-y-3">
+        <Block tone="brand" title="Bill details">
+          {isCA && plants.length > 1 && !editing && (
+            <Field label="Plant" required className="sm:col-span-2">
+              <Select
+                value={plantId}
+                onValueChange={setPlantId}
+                options={plants.map((p) => ({ value: p.plantId, label: `${p.name} (${p.code})` }))}
+              />
+            </Field>
+          )}
+
+          <Field label="Bill Category" required>
+            <Select value={category} onValueChange={(v) => setCategory(v as OmCategory)} options={OM_CATEGORIES.map((c) => ({ value: c, label: c }))} />
           </Field>
-        )}
+          <Field label="Billing Month">
+            <ReadOnly value={serviceFrom ? billMonth(serviceFrom) : 'Taken from Work Done Period From'} />
+          </Field>
 
-        <Field label="Bill Category" required>
-          <Select value={category} onValueChange={(v) => setCategory(v as OmCategory)} options={OM_CATEGORIES.map((c) => ({ value: c, label: c }))} />
-        </Field>
+          <Field label="Bill Submission Date" required>
+            <DateField value={submissionDate} onChange={setSubmissionDate} />
+          </Field>
+          <div className="hidden sm:block" />
 
-        <Field label="Billing Month">
-          <ReadOnly value={serviceFrom ? billMonth(serviceFrom) : 'Taken from Service From'} />
-        </Field>
+          <Field label="Work Done Period From" required>
+            <DateField value={serviceFrom} onChange={pickServiceFrom} />
+          </Field>
+          <Field label="Work Done Period Up To" required>
+            <DateField value={serviceTo} onChange={setServiceTo} min={serviceFrom} />
+          </Field>
 
-        <Field label="Submission Date" required>
-          <DateField value={submissionDate} onChange={setSubmissionDate} />
-        </Field>
+          <Field label="Payment Due (days after submission)" required>
+            <Input inputMode="numeric" value={dueDays} onChange={(e) => setDueDays(e.target.value)} placeholder="45" />
+          </Field>
+          <Field label="Payment Due Date">
+            <ReadOnly value={dueDate ? billDate(dueDate) : 'Submission date + days'} />
+          </Field>
 
-        <Field label="Service From" required>
-          <DateField value={serviceFrom} onChange={pickServiceFrom} />
-        </Field>
+          <Field label="Fixed Billing Before GST (₹)" required>
+            <Input inputMode="decimal" value={fixedCharge} onChange={(e) => setFixedCharge(e.target.value)} placeholder="0" />
+          </Field>
+          <Field label="Variable Billing Before GST (₹)" required>
+            <Input inputMode="decimal" value={variableCharge} onChange={(e) => setVariableCharge(e.target.value)} placeholder="0" />
+          </Field>
 
-        <Field label="Service To" required>
-          <DateField value={serviceTo} onChange={setServiceTo} min={serviceFrom} />
-        </Field>
+          <Field label="GST Rate (%)" required>
+            <Input inputMode="decimal" value={gstRate} onChange={(e) => setGstRate(e.target.value)} placeholder="18" />
+          </Field>
+          <Field label="GST Amount (₹)">
+            <ReadOnly value={gstAmount.toFixed(2)} />
+          </Field>
 
-        <Field label="Payment Due Date">
-          <ReadOnly value={dueDate ? billDate(dueDate) : '45 days after submission'} />
-        </Field>
+          <Field label="Total Bill Amount Including GST (₹)">
+            <ReadOnly value={totalAmount.toFixed(2)} className="text-brand-700 font-semibold" />
+          </Field>
+        </Block>
 
-        <Field label="Fixed Billing Before GST (₹)" required>
-          <Input inputMode="decimal" value={fixedCharge} onChange={(e) => setFixedCharge(e.target.value)} placeholder="0" />
-        </Field>
+        <Block tone="danger" title="Bill Deduction">
+          <Field label="Refundable Security Deposit Amount (₹)">
+            <Input inputMode="decimal" value={sdDeduction} onChange={(e) => setSdDeduction(e.target.value)} placeholder="0" />
+          </Field>
+          <Field label="Statutory Deduction Amount (₹)">
+            <Input inputMode="decimal" value={statutoryDeduction} onChange={(e) => setStatutoryDeduction(e.target.value)} placeholder="0" />
+          </Field>
 
-        <Field label="Variable Billing Before GST (₹)" required>
-          <Input inputMode="decimal" value={variableCharge} onChange={(e) => setVariableCharge(e.target.value)} placeholder="0" />
-        </Field>
+          <Field label="Penalty Deduction Amount (₹)">
+            <Input inputMode="decimal" value={penaltyDeduction} onChange={(e) => setPenaltyDeduction(e.target.value)} placeholder="0" />
+          </Field>
+          <Field label="Other Deduction Amount (₹)">
+            <Input inputMode="decimal" value={otherDeduction} onChange={(e) => setOtherDeduction(e.target.value)} placeholder="0" />
+          </Field>
 
-        <Field label="GST Rate (%)" required>
-          <Input inputMode="decimal" value={gstRate} onChange={(e) => setGstRate(e.target.value)} placeholder="18" />
-        </Field>
+          <Field label="Refundable Withhold Deduction Amount (₹)">
+            <Input inputMode="decimal" value={withholdDeduction} onChange={(e) => setWithholdDeduction(e.target.value)} placeholder="0" />
+          </Field>
+          <Field label={<span className="text-danger-600 font-bold">Total Deduction Amount (₹)</span>}>
+            <ReadOnly value={totalDeduction.toFixed(2)} className="border-danger-200 text-danger-600 bg-white font-bold" />
+          </Field>
+        </Block>
 
-        <Field label="GST Amount (₹)">
-          <ReadOnly value={gstAmount.toFixed(2)} />
-        </Field>
+        <Block tone="success">
+          <Field label="Short Certified Amount (₹)">
+            <Input inputMode="decimal" value={shortCertified} onChange={(e) => setShortCertified(e.target.value)} placeholder="0" />
+          </Field>
+          <Field label="Net Payable Amount (₹)">
+            <ReadOnly value={netPayable.toFixed(2)} />
+          </Field>
 
-        <Field label="Total Bill Amount Including GST (₹)">
-          <ReadOnly value={totalAmount.toFixed(2)} />
-        </Field>
+          <Field label="Refundable Withhold Released Amount (₹)">
+            <Input inputMode="decimal" value={withholdReleased} onChange={(e) => setWithholdReleased(e.target.value)} placeholder="0" />
+          </Field>
+          <div className="sm:border-success-200 sm:border-l sm:pl-3">
+            <Field label={<span className="text-success-600 font-bold">Client Certified Amount (₹)</span>}>
+              <ReadOnly value={certified.toFixed(2)} className="border-success-200 text-success-600 bg-white font-bold" />
+            </Field>
+          </div>
+        </Block>
 
-        <Field label="Security Deposit Deduction (₹)">
-          <Input inputMode="decimal" value={sdDeduction} onChange={(e) => setSdDeduction(e.target.value)} placeholder="0" />
-        </Field>
-
-        <Field label="Penalty Deduction (₹)">
-          <Input inputMode="decimal" value={penaltyDeduction} onChange={(e) => setPenaltyDeduction(e.target.value)} placeholder="0" />
-        </Field>
-
-        <Field label="Withholding Deduction (₹)">
-          <Input inputMode="decimal" value={withholdDeduction} onChange={(e) => setWithholdDeduction(e.target.value)} placeholder="0" />
-        </Field>
-
-        <Field label="Withholding Released (₹)">
-          <Input inputMode="decimal" value={withholdReleased} onChange={(e) => setWithholdReleased(e.target.value)} placeholder="0" />
-        </Field>
-
-        <Field label="Statutory Deduction Amount (₹)">
-          <Input inputMode="decimal" value={statutoryDeduction} onChange={(e) => setStatutoryDeduction(e.target.value)} placeholder="0" />
-        </Field>
-
-        <Field label="Other Deduction Amount (₹)">
-          <Input inputMode="decimal" value={otherDeduction} onChange={(e) => setOtherDeduction(e.target.value)} placeholder="0" />
-        </Field>
-
-        <Field label="Short Certified Amount (₹)">
-          <Input inputMode="decimal" value={shortCertified} onChange={(e) => setShortCertified(e.target.value)} placeholder="0" />
-        </Field>
-
-        <Field label="Net Payable Amount (₹)">
-          <ReadOnly value={netPayable.toFixed(2)} />
-        </Field>
-
-        <Field label="Certified Amount (₹)">
-          <ReadOnly value={certified.toFixed(2)} />
-        </Field>
-
-        <Field label="Notes" className="sm:col-span-2">
+        <Field label="Notes">
           <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={2} placeholder="Optional bill details" />
         </Field>
       </div>
 
       <p className="text-ink-400 mt-3 text-[11px]">
-        Net payable = total − (security deposit + penalty + withholding + statutory + other) + withholding released.
-        {serviceFrom && serviceTo ? ` Service period ${billDate(serviceFrom)} to ${billDate(serviceTo)}.` : ''} Certified {rupee(certified)}.
+        Net payable = total − total deduction + withhold released. Certified = net payable − short certified ({rupee(certified)}).
       </p>
 
       <div className="mt-4 flex justify-end gap-2">
