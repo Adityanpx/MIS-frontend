@@ -55,7 +55,7 @@ export function Modal({
                 transition={{ duration: 0.2 }}
               />
             </D.Overlay>
-            <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4">
+            <div className="fixed inset-0 z-50 grid grid-cols-[minmax(0,1fr)] place-items-center overflow-y-auto p-4">
               <D.Content asChild forceMount onPointerDownOutside={(e) => !dismissible && e.preventDefault()}>
                 <motion.div
                   className={cn(
