@@ -12,6 +12,7 @@ import { BillForm } from './bill-form';
 import { useCreateOmBill, useCreateOmPayment, useOmDetail, usePatchOmBill, usePatchOmPayment } from './hooks';
 import { billDate, billMonth, monthName, percentOf, rupee } from './money';
 import { PaymentForm } from './payment-form';
+import { RECON_DEFS, ReconBody, reconCounts, type ReconKey } from './recon-body';
 import type { OmBillFields, OmDetail, OmPaymentFields, OmPlantDetail } from './types';
 
 /* ------------------------------------------------------------------ modes */
@@ -33,6 +34,7 @@ export type LedgerScope = 'period' | 'upto';
 export type DetailMode =
   | { kind: 'ledger'; scope: LedgerScope }
   | { kind: 'aging'; bucket: AgingBucket }
+  | { kind: 'recon'; recon: ReconKey; amount: number }
   | { kind: 'bill'; bill: OmBillFields | null }
   | { kind: 'payment'; payment: OmPaymentFields | null }
   | null;
@@ -586,7 +588,7 @@ export function BillingDetailModal({
 }) {
   const open = mode !== null;
   const isForm = mode?.kind === 'bill' || mode?.kind === 'payment';
-  const q = useOmDetail(query, mode?.kind === 'ledger' || mode?.kind === 'aging');
+  const q = useOmDetail(query, mode?.kind === 'ledger' || mode?.kind === 'aging' || mode?.kind === 'recon');
   const data = q.data;
   const body = useRef<HTMLDivElement>(null);
   const plants = data?.plants.length ?? 0;
@@ -608,6 +610,17 @@ export function BillingDetailModal({
       unbilled ? ' · estimate based on the latest submitted bill' : ' · receipts applied to oldest bills first'
     } · ${selected}`;
     fileName = `Billing_${mode.bucket}_Plant_Wise`;
+  } else if (mode?.kind === 'recon') {
+    const def = RECON_DEFS[mode.recon];
+    title = `${def.label} · Reconciliation`;
+    if (mode.recon === 'p-opening') subtitle = `Before ${data?.from ? billDate(data.from) : 'the first recorded date'} · Selected period reconciliation`;
+    else if (mode.recon.startsWith('p-'))
+      subtitle = `${data?.from ? billDate(data.from) : 'First entry'} to ${through} · Selected period reconciliation`;
+    else {
+      const c = data ? reconCounts(data, mode.recon, data.from) : { bills: 0, payments: 0 };
+      subtitle = `Up to ${through} · ${c.bills} bills and ${c.payments} payments in scope`;
+    }
+    fileName = `Billing_Reconciliation_${mode.recon}`;
   } else if (mode?.kind === 'bill') {
     title = `${mode.bill ? 'Edit' : 'Add'} Monthly Bill`;
     subtitle = 'GST is calculated from the selected rate · due date is 45 days after submission';
@@ -667,6 +680,8 @@ export function BillingDetailModal({
           <EmptyState icon={<Factory />} title="Could not load the billing details" description={errorMessage(q.error)} />
         ) : !data || data.plants.length === 0 ? (
           <EmptyState icon={<Factory />} title="No plants are selected." />
+        ) : mode?.kind === 'recon' ? (
+          <ReconBody data={data} recon={mode.recon} amount={mode.amount} />
         ) : mode?.kind === 'aging' ? (
           <AgingBody data={data} bucket={mode.bucket} onMode={onMode} />
         ) : (

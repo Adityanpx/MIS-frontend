@@ -8,9 +8,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/misc';
-import { cn } from '@/lib/utils';
 import { BillingDetailModal, type AgingBucket, type DetailMode } from './billing-detail-modal';
 import { billDate, rupee } from './money';
+import type { ReconKey } from './recon-body';
 import type { OmSummary } from './types';
 
 /* ------------------------------------------------------------------ aging blocks (all open a plant-wise popup) */
@@ -57,7 +57,7 @@ function AgingBlock({ label, value, onOpen }: { label: string; value: number; on
 interface Stat {
   label: string;
   value: number;
-  highlight?: boolean;
+  recon: ReconKey;
 }
 
 function BillingCard({
@@ -68,6 +68,7 @@ function BillingCard({
   stats,
   foot,
   onOpen,
+  onRecon,
 }: {
   title: string;
   subtitle: string;
@@ -76,6 +77,7 @@ function BillingCard({
   stats: Stat[];
   foot: string;
   onOpen: () => void;
+  onRecon: (recon: ReconKey, amount: number) => void;
 }) {
   return (
     <Card
@@ -107,18 +109,20 @@ function BillingCard({
 
       <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
         {stats.map((s) => (
-          <div
+          <button
             key={s.label}
-            className={cn(
-              'rounded-lg border px-3 py-2.5',
-              s.highlight ? 'border-success-200 bg-success-50' : 'border-line bg-canvas',
-            )}
+            type="button"
+            aria-label={`Reconcile ${s.label}`}
+            className="border-line bg-canvas hover:border-brand-400 hover:bg-brand-50 focus-visible:ring-brand-300 cursor-pointer rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRecon(s.recon, s.value);
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
           >
             <span className="text-ink-500 block text-[11px] font-medium">{s.label}</span>
-            <b className={cn('tabular mt-1 block text-sm font-semibold', s.highlight ? 'text-success-700' : 'text-ink-900')}>
-              {rupee(s.value)}
-            </b>
-          </div>
+            <b className="text-ink-900 tabular mt-1 block text-sm font-semibold">{rupee(s.value)}</b>
+          </button>
         ))}
       </div>
 
@@ -230,16 +234,17 @@ export function BillingSummarySection({
             gst={gst}
             total={sp.totalBilled}
             stats={[
-              { label: 'Total Bill Amount Including GST', value: sp.totalBilled },
-              { label: gstAmount, value: sp.gstAmount },
-              { label: 'Certified amount', value: sp.certified },
-              { label: 'Net Payable Amount After Total Deductions', value: sp.netPayable },
-              { label: 'Total Payment Received From Client', value: sp.received },
-              { label: 'Opening balance at period start', value: sp.openingBalance },
-              { label: 'Balance at period end', value: sp.closingBalance },
+              { label: 'Total Bill Amount Including GST', value: sp.totalBilled, recon: 'p-billed' },
+              { label: gstAmount, value: sp.gstAmount, recon: 'p-gst' },
+              { label: 'Certified amount', value: sp.certified, recon: 'p-certified' },
+              { label: 'Net Payable Amount After Total Deductions', value: sp.netPayable, recon: 'p-debits' },
+              { label: 'Total Payment Received From Client', value: sp.received, recon: 'p-credits' },
+              { label: 'Opening balance at period start', value: sp.openingBalance, recon: 'p-opening' },
+              { label: 'Balance at period end', value: sp.closingBalance, recon: 'p-closing' },
             ]}
             foot={`${sp.billCount} bills · ${sp.receiptCount} receipts`}
             onOpen={() => setMode({ kind: 'ledger', scope: 'period' })}
+            onRecon={(recon, amount) => setMode({ kind: 'recon', recon, amount })}
           />
           <BillingCard
             title="Up-to-date Billing & Payment"
@@ -247,17 +252,18 @@ export function BillingSummarySection({
             gst={gst}
             total={utd.totalBilled}
             stats={[
-              { label: 'Total Bill Amount Including GST', value: utd.totalBilled },
-              { label: gstAmount, value: utd.gstAmount },
-              { label: 'Total Payment Received From Client', value: utd.received },
-              { label: 'Net Payable Amount After Total Deductions', value: utd.netPayable },
-              { label: 'Balance Amount Without Refundable', value: utd.balanceBeforeRefundable, highlight: true },
-              { label: 'Total Refundable Amount Pending With Client', value: utd.refundableHeld },
-              { label: 'Total Refundable Hold Amount Pending With Client', value: utd.withholdHeld },
-              { label: 'Total Balance Amount With Total Refundable Amount', value: utd.balanceIncludingRefundable },
+              { label: 'Total Bill Amount Including GST', value: utd.totalBilled, recon: 'billed' },
+              { label: gstAmount, value: utd.gstAmount, recon: 'gst' },
+              { label: 'Total Payment Received From Client', value: utd.received, recon: 'credits' },
+              { label: 'Net Payable Amount After Total Deductions', value: utd.netPayable, recon: 'debits' },
+              { label: 'Balance Amount Without Refundable', value: utd.balanceBeforeRefundable, recon: 'before' },
+              { label: 'Total Refundable Amount Pending With Client', value: utd.refundableHeld, recon: 'retention' },
+              { label: 'Total Refundable Hold Amount Pending With Client', value: utd.withholdHeld, recon: 'hold' },
+              { label: 'Total Balance Amount With Total Refundable Amount', value: utd.balanceIncludingRefundable, recon: 'balance' },
             ]}
             foot={`${utd.billCount} bills · ${utd.receiptCount} receipts`}
             onOpen={() => setMode({ kind: 'ledger', scope: 'upto' })}
+            onRecon={(recon, amount) => setMode({ kind: 'recon', recon, amount })}
           />
         </div>
       </FadeUp>
