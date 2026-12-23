@@ -24,6 +24,7 @@ export function DateField({
   clearable,
   id,
   className,
+  size = 'md',
 }: {
   value: string | null | undefined;
   onChange: (d: string | null) => void;
@@ -35,6 +36,7 @@ export function DateField({
   clearable?: boolean;
   id?: string;
   className?: string;
+  size?: 'md' | 'sm';
 }) {
   const [open, setOpen] = useState(false);
   const fid = useFieldId(id);
@@ -48,7 +50,8 @@ export function DateField({
             disabled={disabled}
             data-invalid={invalid || undefined}
             className={cn(
-              'border-line bg-canvas text-ink-900 hover:border-ink-300 data-[state=open]:border-brand-500 data-[state=open]:bg-surface data-[state=open]:ring-brand-500/12 flex h-11 w-full items-center gap-2.5 rounded-full border px-4 text-left text-sm transition-[border-color,box-shadow] disabled:cursor-not-allowed disabled:opacity-60 data-[state=open]:ring-4',
+              'border-line bg-canvas text-ink-900 hover:border-ink-300 data-[state=open]:border-brand-500 data-[state=open]:bg-surface data-[state=open]:ring-brand-500/12 flex w-full items-center gap-2.5 rounded-full border text-left transition-[border-color,box-shadow] disabled:cursor-not-allowed disabled:opacity-60 data-[state=open]:ring-4',
+              size === 'md' ? 'h-11 px-4 text-sm' : 'h-9 px-3.5 text-[13px]',
               'data-[invalid=true]:border-danger-500',
             )}
           >

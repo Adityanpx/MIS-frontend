@@ -36,20 +36,22 @@ function monthEndIso(iso: string): string {
 }
 
 const ReadOnly = ({ value, className }: { value: string; className?: string }) => (
-  <Input readOnly tabIndex={-1} value={value} className={cn('bg-canvas', className)} />
+  <Input readOnly tabIndex={-1} value={value} className={cn(IN, 'bg-canvas', className)} />
 );
 
-/** A tinted block of the form with a small title. */
-function Block({ title, tone, children }: { title?: string; tone: 'brand' | 'danger' | 'success'; children: ReactNode }) {
-  const bg = { brand: 'bg-brand-50/60 border-brand-100', danger: 'bg-danger-50/70 border-danger-100', success: 'bg-success-50/70 border-success-100' }[tone];
-  const ink = { brand: 'text-brand-700', danger: 'text-danger-600', success: 'text-success-600' }[tone];
+/** A tinted block of the form with a small title. Children place themselves on a 12-column grid. */
+function Block({ title, tone, children }: { title?: string; tone?: 'brand' | 'danger'; children: ReactNode }) {
+  const bg = tone === 'brand' ? 'bg-brand-50/60 border-brand-100' : tone === 'danger' ? 'bg-danger-50/70 border-danger-100' : 'border-line';
+  const ink = tone === 'danger' ? 'text-danger-600' : 'text-brand-700';
   return (
-    <div className={cn('rounded-2xl border p-4', bg)}>
-      {title && <h4 className={cn('mb-3 text-xs font-bold tracking-wide uppercase', ink)}>{title}</h4>}
-      <div className="grid gap-3 sm:grid-cols-2">{children}</div>
+    <div className={cn('rounded-2xl border p-3', bg)}>
+      {title && <h4 className={cn('mb-2 text-[11px] font-bold tracking-wide uppercase', ink)}>{title}</h4>}
+      <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-12">{children}</div>
     </div>
   );
 }
+
+const IN = 'h-9 px-3.5 text-[13px]';
 
 /** The client's "Add Monthly Bill" form: GST, total, certified amount and the due date (submission + the days entered) calculate live. */
 export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMutation }: BillFormProps) {
@@ -147,14 +149,15 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
   }
 
   return (
-    <Card className="border-dashed p-5">
+    <Card className="border-dashed p-4">
       {error && <p className="text-danger-600 mb-3 text-xs font-medium">{error}</p>}
 
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         <Block tone="brand" title="Bill details">
           {isCA && plants.length > 1 && !editing && (
-            <Field label="Plant" required className="sm:col-span-2">
+            <Field label="Plant" required className="lg:col-span-6">
               <Select
+                size="sm"
                 value={plantId}
                 onValueChange={setPlantId}
                 options={plants.map((p) => ({ value: p.plantId, label: `${p.name} (${p.code})` }))}
@@ -162,94 +165,87 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
             </Field>
           )}
 
-          <Field label="Bill Category" required>
-            <Select value={category} onValueChange={(v) => setCategory(v as OmCategory)} options={OM_CATEGORIES.map((c) => ({ value: c, label: c }))} />
+          <Field label="Bill Category" required className="lg:col-span-3 lg:col-start-1">
+            <Select size="sm" value={category} onValueChange={(v) => setCategory(v as OmCategory)} options={OM_CATEGORIES.map((c) => ({ value: c, label: c }))} />
           </Field>
-          <Field label="Billing Month">
+          <Field label="Billing Month" className="lg:col-span-3">
             <ReadOnly value={serviceFrom ? billMonth(serviceFrom) : 'Taken from Work Done Period From'} />
           </Field>
 
-          <Field label="Bill Submission Date" required>
-            <DateField value={submissionDate} onChange={setSubmissionDate} />
+          <Field label="Bill Submission Date" required className="lg:col-span-4 lg:col-start-1">
+            <DateField size="sm" value={submissionDate} onChange={setSubmissionDate} />
           </Field>
-          <div className="hidden sm:block" />
-
-          <Field label="Work Done Period From" required>
-            <DateField value={serviceFrom} onChange={pickServiceFrom} />
+          <Field label="Work Done Period From" required className="lg:col-span-4">
+            <DateField size="sm" value={serviceFrom} onChange={pickServiceFrom} />
           </Field>
-          <Field label="Work Done Period Up To" required>
-            <DateField value={serviceTo} onChange={setServiceTo} min={serviceFrom} />
+          <Field label="Work Done Period Up To" required className="lg:col-span-4">
+            <DateField size="sm" value={serviceTo} onChange={setServiceTo} min={serviceFrom} />
           </Field>
 
-          <Field label="Payment Due (days after submission)" required>
-            <Input inputMode="numeric" value={dueDays} onChange={(e) => setDueDays(e.target.value)} placeholder="45" />
+          <Field label="Payment Due (days after submission)" required className="lg:col-span-3 lg:col-start-1">
+            <Input className={IN} inputMode="numeric" value={dueDays} onChange={(e) => setDueDays(e.target.value)} placeholder="45" />
           </Field>
-          <Field label="Payment Due Date">
+          <Field label="Payment Due Date" className="lg:col-span-3">
             <ReadOnly value={dueDate ? billDate(dueDate) : 'Submission date + days'} />
           </Field>
 
-          <Field label="Fixed Billing Before GST (₹)" required>
-            <Input inputMode="decimal" value={fixedCharge} onChange={(e) => setFixedCharge(e.target.value)} placeholder="0" />
+          <Field label="Fixed Billing Before GST (₹)" required className="lg:col-span-3 lg:col-start-1">
+            <Input className={IN} inputMode="decimal" value={fixedCharge} onChange={(e) => setFixedCharge(e.target.value)} placeholder="0" />
           </Field>
-          <Field label="Variable Billing Before GST (₹)" required>
-            <Input inputMode="decimal" value={variableCharge} onChange={(e) => setVariableCharge(e.target.value)} placeholder="0" />
+          <Field label="Variable Billing Before GST (₹)" required className="lg:col-span-3">
+            <Input className={IN} inputMode="decimal" value={variableCharge} onChange={(e) => setVariableCharge(e.target.value)} placeholder="0" />
           </Field>
 
-          <Field label="GST Rate (%)" required>
-            <Input inputMode="decimal" value={gstRate} onChange={(e) => setGstRate(e.target.value)} placeholder="18" />
+          <Field label="GST Rate (%)" required className="lg:col-span-3 lg:col-start-1">
+            <Input className={IN} inputMode="decimal" value={gstRate} onChange={(e) => setGstRate(e.target.value)} placeholder="18" />
           </Field>
-          <Field label="GST Amount (₹)">
+          <Field label="GST Amount (₹)" className="lg:col-span-3">
             <ReadOnly value={gstAmount.toFixed(2)} />
           </Field>
-
-          <Field label="Total Bill Amount Including GST (₹)">
+          <Field label="Total Bill Amount Including GST (₹)" className="lg:col-span-3">
             <ReadOnly value={totalAmount.toFixed(2)} className="text-brand-700 font-semibold" />
           </Field>
         </Block>
 
         <Block tone="danger" title="Bill Deduction">
-          <Field label="Refundable Security Deposit Amount (₹)">
-            <Input inputMode="decimal" value={sdDeduction} onChange={(e) => setSdDeduction(e.target.value)} placeholder="0" />
+          <Field label="Refundable Security Deposit Amount (₹)" className="lg:col-span-3 lg:col-start-1">
+            <Input className={IN} inputMode="decimal" value={sdDeduction} onChange={(e) => setSdDeduction(e.target.value)} placeholder="0" />
           </Field>
-          <Field label="Statutory Deduction Amount (₹)">
-            <Input inputMode="decimal" value={statutoryDeduction} onChange={(e) => setStatutoryDeduction(e.target.value)} placeholder="0" />
+          <Field label="Statutory Deduction Amount (₹)" className="lg:col-span-3">
+            <Input className={IN} inputMode="decimal" value={statutoryDeduction} onChange={(e) => setStatutoryDeduction(e.target.value)} placeholder="0" />
+          </Field>
+          <Field label="Penalty Deduction Amount (₹)" className="lg:col-span-3">
+            <Input className={IN} inputMode="decimal" value={penaltyDeduction} onChange={(e) => setPenaltyDeduction(e.target.value)} placeholder="0" />
+          </Field>
+          <Field label="Other Deduction Amount (₹)" className="lg:col-span-3">
+            <Input className={IN} inputMode="decimal" value={otherDeduction} onChange={(e) => setOtherDeduction(e.target.value)} placeholder="0" />
           </Field>
 
-          <Field label="Penalty Deduction Amount (₹)">
-            <Input inputMode="decimal" value={penaltyDeduction} onChange={(e) => setPenaltyDeduction(e.target.value)} placeholder="0" />
+          <Field label="Refundable Withhold Deduction Amount (₹)" className="lg:col-span-3 lg:col-start-1">
+            <Input className={IN} inputMode="decimal" value={withholdDeduction} onChange={(e) => setWithholdDeduction(e.target.value)} placeholder="0" />
           </Field>
-          <Field label="Other Deduction Amount (₹)">
-            <Input inputMode="decimal" value={otherDeduction} onChange={(e) => setOtherDeduction(e.target.value)} placeholder="0" />
-          </Field>
-
-          <Field label="Refundable Withhold Deduction Amount (₹)">
-            <Input inputMode="decimal" value={withholdDeduction} onChange={(e) => setWithholdDeduction(e.target.value)} placeholder="0" />
-          </Field>
-          <Field label={<span className="text-danger-600 font-bold">Total Deduction Amount (₹)</span>}>
+          <Field label={<span className="text-danger-600 font-bold">Total Deduction Amount (₹)</span>} className="lg:col-span-3">
             <ReadOnly value={totalDeduction.toFixed(2)} className="border-danger-200 text-danger-600 bg-white font-bold" />
           </Field>
         </Block>
 
-        <Block tone="success">
-          <Field label="Short Certified Amount (₹)">
-            <Input inputMode="decimal" value={shortCertified} onChange={(e) => setShortCertified(e.target.value)} placeholder="0" />
+        <Block>
+          <Field label="Short Certified Amount (₹)" className="lg:col-span-3">
+            <Input className={IN} inputMode="decimal" value={shortCertified} onChange={(e) => setShortCertified(e.target.value)} placeholder="0" />
           </Field>
-          <Field label="Net Payable Amount (₹)">
+          <Field label="Net Payable Amount (₹)" className="lg:col-span-3">
             <ReadOnly value={netPayable.toFixed(2)} />
           </Field>
-
-          <Field label="Refundable Withhold Released Amount (₹)">
-            <Input inputMode="decimal" value={withholdReleased} onChange={(e) => setWithholdReleased(e.target.value)} placeholder="0" />
+          <Field label="Refundable Withhold Released Amount (₹)" className="lg:col-span-3">
+            <Input className={IN} inputMode="decimal" value={withholdReleased} onChange={(e) => setWithholdReleased(e.target.value)} placeholder="0" />
           </Field>
-          <div className="sm:border-success-200 sm:border-l sm:pl-3">
-            <Field label={<span className="text-success-600 font-bold">Client Certified Amount (₹)</span>}>
-              <ReadOnly value={certified.toFixed(2)} className="border-success-200 text-success-600 bg-white font-bold" />
-            </Field>
-          </div>
+          <Field label="Client Certified Amount (₹)" className="lg:col-span-3">
+            <ReadOnly value={certified.toFixed(2)} />
+          </Field>
         </Block>
 
         <Field label="Notes">
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={2} placeholder="Optional bill details" />
+          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={1} placeholder="Optional bill details" className="min-h-9 py-2 text-[13px]" />
         </Field>
       </div>
 
@@ -257,7 +253,7 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
         Net payable = total − total deduction + withhold released. Certified = net payable − short certified ({rupee(certified)}).
       </p>
 
-      <div className="mt-4 flex justify-end gap-2">
+      <div className="mt-3 flex justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
