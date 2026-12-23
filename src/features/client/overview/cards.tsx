@@ -68,6 +68,13 @@ export function LimitBox({ days }: { days: number }) {
   );
 }
 
+/**
+ * "EB power" -> "EB Power", "Third party" -> "Third Party": each word starts with a capital. Words that already
+ * carry a capital after their first letter (EB, BOD, pH) are left exactly as they are.
+ */
+export const titleCase = (text: string) =>
+  text.replace(/\S+/g, (w) => (/[A-Z]/.test(w.slice(1)) ? w : w.charAt(0).toUpperCase() + w.slice(1)));
+
 /** Clickable card shell: opens the day-by-day detail popup. */
 export function ClickCard({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
   return (
@@ -76,7 +83,7 @@ export function ClickCard({ title, onClick, children }: { title: string; onClick
       onClick={onClick}
       className="rounded-card border-line bg-surface hover:border-brand-300 hover:shadow-card block w-full cursor-pointer border p-4 text-left transition-[border-color,box-shadow]"
     >
-      <h3 className="text-ink-600 text-xs font-semibold">{title}</h3>
+      <h3 className="text-[13px] font-bold tracking-[.01em] text-[#E97132]">{titleCase(title)}</h3>
       {children}
     </button>
   );
