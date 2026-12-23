@@ -1,11 +1,11 @@
 'use client';
 
-import { AlertTriangle, CreditCard, Factory } from 'lucide-react';
+import { CreditCard, Factory } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { EmptyState, Skeleton, Spinner } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
@@ -13,7 +13,7 @@ import { fmtCompact, fmtDay } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useQueryState } from '../company-filter';
 import { useOverview } from '../engine-queries';
-import type { ActionItem, BillingCard, OverviewPlant } from '../engine-types';
+import type { BillingCard, OverviewPlant } from '../engine-types';
 import { parseFilters, resolvePeriod, useAnalytics } from './analytics';
 import { OverviewFilterBar } from './filters';
 import { PortfolioSections } from './portfolio-sections';
@@ -98,32 +98,6 @@ function SubmissionChips({ plants, expectedDate }: { plants: OverviewPlant[]; ex
         </Link>
       ))}
     </div>
-  );
-}
-
-// --- Action queue ---
-function ActionQueue({ actions }: { actions: ActionItem[] }) {
-  if (actions.length === 0) {
-    return <EmptyState compact title="All clear" description="Nothing actionable right now." />;
-  }
-  return (
-    <ul className="divide-line divide-y">
-      {actions.slice(0, 8).map((a) => (
-        <li key={a.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-          <span
-            className={cn(
-              'mt-1 size-2 shrink-0 rounded-full',
-              a.level === 'critical' ? 'bg-danger-500' : 'bg-warning-500',
-            )}
-          />
-          <div className="min-w-0 flex-1">
-            <p className="text-ink-900 text-sm font-medium">{a.title}</p>
-            <p className="text-ink-500 mt-0.5 text-xs">{a.detail}</p>
-          </div>
-        </li>
-      ))}
-      {actions.length > 8 && <li className="text-ink-500 pt-3 text-xs font-medium">+{actions.length - 8} more</li>}
-    </ul>
   );
 }
 
@@ -308,14 +282,12 @@ export function OverviewView() {
         </div>
       )}
 
-      {/* billing + action queue */}
-      <div className="mt-2 grid items-start gap-6 xl:grid-cols-2">
-        {o?.billing && <BillingCardView billing={o.billing} />}
-        <Card>
-          <CardHeader title="Action queue" subtitle="Things that need doing" icon={<AlertTriangle />} />
-          {q.isLoading ? <Skeleton className="rounded-inner h-24" /> : <ActionQueue actions={o?.actions ?? []} />}
-        </Card>
-      </div>
+      {/* subscription billing notice */}
+      {o?.billing && (
+        <div className="mt-2 grid items-start gap-6 xl:grid-cols-2">
+          <BillingCardView billing={o.billing} />
+        </div>
+      )}
     </>
   );
 }
