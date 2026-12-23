@@ -40,7 +40,7 @@ function downloadCsv(d: PlantDaily) {
 function DailyTable({ d }: { d: PlantDaily }) {
   const footDecimals = d.columns[0]?.decimals ?? 0;
   return (
-    <div className="border-brand-800 scrollbar-thin overflow-auto rounded-xl border">
+    <div className="border-brand-800 scrollbar-thin max-h-[55vh] overflow-auto rounded-xl border">
       <table className="tabular w-full min-w-130 border-separate border-spacing-0 text-[13px]">
         <thead>
           <tr>
@@ -69,7 +69,7 @@ function DailyTable({ d }: { d: PlantDaily }) {
                 return (
                   <td
                     key={c.key}
-                    className={cn('border-line border-b px-3 py-1.5 text-right', out && 'text-danger-700 font-semibold')}
+                    className={cn('border-line border-b px-3 py-1.5 text-right', out && 'text-danger-600 font-semibold')}
                   >
                     {cell(v, c.decimals)}
                   </td>
@@ -81,12 +81,12 @@ function DailyTable({ d }: { d: PlantDaily }) {
         <tfoot>
           {d.footer.map((f) => (
             <tr key={f.label} className={cn('font-semibold', f.exceeded ? 'bg-danger-50' : 'bg-success-50')}>
-              <td className={cn('border-line border-b px-3 py-1.5', f.exceeded && 'text-danger-700')}>
+              <td className={cn('border-line border-b px-3 py-1.5', f.exceeded && 'text-danger-600')}>
                 {f.label}
               </td>
               <td
                 colSpan={d.columns.length}
-                className={cn('border-line border-b px-3 py-1.5 text-right', f.exceeded && 'text-danger-700')}
+                className={cn('border-line border-b px-3 py-1.5 text-right', f.exceeded && 'text-danger-600')}
               >
                 {footText(f, footDecimals)}
               </td>
