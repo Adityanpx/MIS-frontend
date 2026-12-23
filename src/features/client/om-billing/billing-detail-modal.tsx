@@ -67,8 +67,8 @@ const TH =
 const TD = 'text-ink-700 whitespace-nowrap px-3 py-2 text-xs';
 const ROW = 'border-line even:bg-canvas hover:bg-brand-50 border-b border-dashed last:border-b-0';
 
-function Th({ children, right }: { children?: ReactNode; right?: boolean }) {
-  return <th className={cn(TH, right ? 'text-right' : 'text-left')}>{children}</th>;
+function Th({ children, right, className }: { children?: ReactNode; right?: boolean; className?: string }) {
+  return <th className={cn(TH, right ? 'text-right' : 'text-left', className)}>{children}</th>;
 }
 function Td({
   children,
@@ -204,6 +204,11 @@ function cellText(kind: Kind, v: unknown): string {
   }
 }
 
+/** Fixed column widths (px) by kind, so every amount column is the same width and headings wrap instead of stretching it. */
+const COL_W: Record<Kind, number> = { entry: 118, text: 84, date: 100, month: 106, money: 112, rate: 62, balance: 124, spacer: 16 };
+const SHEET_TH = 'whitespace-normal align-bottom leading-snug px-2.5 py-2.5 break-words';
+const SHEET_TD = 'px-2.5';
+
 const BALANCE_TD = 'bg-brand-50 text-brand-700 font-semibold';
 
 /** One worksheet: the client's columns, an opening-balance row, the entries, left/right scroll arrows. */
@@ -248,29 +253,43 @@ function Sheet<R extends { id: string; entry: string }>({
         aria-label={`${title} columns, scroll horizontally`}
         className="border-line scrollbar-thin overflow-x-auto rounded-xl border"
       >
-        <table className="w-max min-w-full border-separate border-spacing-0">
+        <table
+          className="min-w-full table-fixed border-separate border-spacing-0"
+          style={{ width: cols.reduce((n, c) => n + COL_W[c.kind], 0) }}
+        >
+          <colgroup>
+            {cols.map((c, i) => (
+              <col key={`${c.key}-${i}`} style={{ width: COL_W[c.kind] }} />
+            ))}
+          </colgroup>
           <thead>
             <tr>
               {cols.map((c, i) =>
                 c.kind === 'spacer' ? (
-                  <th key={`${c.key}-${i}`} className="bg-canvas w-4 min-w-4 p-0" aria-hidden />
+                  <th key={`${c.key}-${i}`} className="bg-canvas p-0" aria-hidden />
                 ) : (
-                  <Th key={c.key}>{c.label}</Th>
+                  <Th
+                    key={c.key}
+                    className={SHEET_TH}
+                    right={c.kind === 'money' || c.kind === 'balance' || c.kind === 'rate'}
+                  >
+                    {c.label}
+                  </Th>
                 ),
               )}
             </tr>
           </thead>
           <tbody>
             <tr className="bg-brand-50/60">
-              <th scope="row" className="text-ink-700 px-3 py-2.5 text-left text-xs font-semibold whitespace-nowrap">
+              <th scope="row" className="text-ink-700 px-2.5 py-2.5 text-left text-xs leading-snug font-semibold">
                 Opening Balance
-                {openingDate && <small className="text-ink-500 ml-1 font-normal">· {billDate(openingDate)}</small>}
+                {openingDate && <small className="text-ink-500 block font-normal">{billDate(openingDate)}</small>}
               </th>
               {cols.slice(1).map((c, i) =>
                 c.kind === 'spacer' ? (
-                  <td key={`${c.key}-${i}`} className="bg-canvas w-4 min-w-4 p-0" />
+                  <td key={`${c.key}-${i}`} className="bg-canvas p-0" />
                 ) : (
-                  <Td key={c.key} right className={cn(c.key in opening && BALANCE_TD)}>
+                  <Td key={c.key} right className={cn(SHEET_TD, c.key in opening && BALANCE_TD)}>
                     {c.key in opening ? rupee(opening[c.key]) : ''}
                   </Td>
                 ),
@@ -286,11 +305,11 @@ function Sheet<R extends { id: string; entry: string }>({
             {rows.map((r) => (
               <tr key={r.id} className={ROW}>
                 {cols.map((c, i) => {
-                  if (c.kind === 'spacer') return <td key={`${c.key}-${i}`} className="bg-canvas w-4 min-w-4 p-0" />;
+                  if (c.kind === 'spacer') return <td key={`${c.key}-${i}`} className="bg-canvas p-0" />;
                   const v = (r as unknown as Record<string, unknown>)[c.key];
                   if (c.kind === 'entry')
                     return (
-                      <Td key={c.key}>
+                      <Td key={c.key} className={SHEET_TD}>
                         <Button variant="secondary" size="sm" title={`Edit ${r.entry}`} onClick={() => onEdit(r)}>
                           {r.entry}
                         </Button>
@@ -298,7 +317,7 @@ function Sheet<R extends { id: string; entry: string }>({
                     );
                   const numeric = c.kind === 'money' || c.kind === 'balance' || c.kind === 'rate';
                   return (
-                    <Td key={c.key} right={numeric} className={cn(c.kind === 'balance' && BALANCE_TD)}>
+                    <Td key={c.key} right={numeric} className={cn(SHEET_TD, c.kind === 'balance' && BALANCE_TD)}>
                       {cellText(c.kind, v)}
                     </Td>
                   );
@@ -615,7 +634,7 @@ export function BillingDetailModal({
     <Modal
       open={open}
       onOpenChange={(o) => !o && onMode(null)}
-      size="2xl"
+      size={isForm ? '2xl' : '3xl'}
       title={<span className="text-[24px] font-bold text-[#174bff]">{title}</span>}
       description={subtitle}
       footer={
