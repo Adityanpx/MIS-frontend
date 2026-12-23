@@ -88,7 +88,7 @@ export function StatCardView({ c, onOpen }: { c: PlantStatCard; onOpen: () => vo
   const f = (v: number | null) => (v === null ? '—' : fmtNum(v, d));
   return (
     <ClickCard title={c.name} onClick={onOpen}>
-      <Big value={f(c.value)} unit={u} />
+      <Big value={c.code === 'treated' && c.value !== null ? fmtNum(c.value, 0) : f(c.value)} unit={u} />
       <div className="mt-2.5 grid grid-cols-2 gap-1.5">
         <StatBox label="Standard" value={f(c.standard)} unit={u} />
         <StatBox label="Average" value={f(c.avg)} unit={u} />
