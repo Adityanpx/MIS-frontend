@@ -124,6 +124,9 @@ function sumCard(o: {
   const many = per.length > 1;
   const u = o.unit;
   const num = (key: string, header: string) => ({ key, header, decimals: o.decimals });
+  /** Safety items read Required (Nos) | Available (Nos), the available figure red when below the requirement. */
+  const safety = o.kind === 'safety';
+  const safetyCols = [num('standard', `Required (${u})`), { ...num('value', `Available (${u})`), flag: 'below' as const }];
   const received = o.chemical ? per.map((x) => columnOf(x.p, o.table, 'received')) : [];
   const balance = o.chemical ? per.map((x) => columnOf(x.p, o.table, 'balance')) : [];
   let running = 0;
@@ -134,6 +137,7 @@ function sumCard(o: {
       date,
       value: total,
       cumulative: total === null ? null : running,
+      ...(safety ? { standard } : {}),
     };
     per.forEach((x) => (row[x.p.plantId] = x.days.get(date) ?? null));
     if (o.chemical && !many) {
@@ -155,7 +159,9 @@ function sumCard(o: {
           num('received', `Received (${u})`),
           num('balance', `Balance (${u})`),
         ]
-      : [num('value', `Actual Value (${u})`), num('cumulative', `Cumulative Value (${u})`)];
+      : safety
+        ? safetyCols
+        : [num('value', `Actual Value (${u})`), num('cumulative', `Cumulative Value (${u})`)];
 
   const plantSections: PlantSection[] = per.map((x, idx) => {
     const pDates = [...x.days.keys()].sort();
@@ -167,7 +173,12 @@ function sumCard(o: {
     const pRows = pDates.map((date) => {
       const v = x.days.get(date) ?? null;
       if (v !== null) pRunning += v;
-      const row: Record<string, string | number | null> = { date, value: v, cumulative: v === null ? null : pRunning };
+      const row: Record<string, string | number | null> = {
+        date,
+        value: v,
+        cumulative: v === null ? null : pRunning,
+        ...(safety ? { standard: pStd } : {}),
+      };
       if (o.chemical) {
         row.received = received[idx]?.get(date) ?? null;
         row.balance = balance[idx]?.get(date) ?? null;
@@ -176,7 +187,9 @@ function sumCard(o: {
     });
     const pCols = o.chemical
       ? [num('value', `Consumed (${u})`), num('cumulative', `Cumulative (${u})`), num('received', `Received (${u})`), num('balance', `Balance (${u})`)]
-      : [num('value', `Actual Value (${u})`), num('cumulative', `Cumulative Value (${u})`)];
+      : safety
+        ? safetyCols
+        : [num('value', `Actual Value (${u})`), num('cumulative', `Cumulative Value (${u})`)];
     return {
       plantId: x.p.plantId,
       name: x.p.name,
@@ -255,9 +268,15 @@ function qualityCards(side: 'inlet' | 'outlet', plants: DailyPlant[], stats: Pla
 
     const many = per.length > 1;
     const suffix = unit ? ` (${unit})` : '';
+    const flag = /≤/.test(meta.limit ?? '') ? ('above' as const) : ('below' as const);
+    const qualityCols = () => [
+      { key: 'standard', header: `Standard Values${suffix}`, decimals },
+      { key: 'value', header: `Actual value${suffix}`, decimals, flag },
+    ];
     const rows = datesOf(plants, side).map((date) => {
       const row: Record<string, string | number | null> = {
         date,
+        standard: card.standard,
         value: mean(
           at(
             per.map((x) => x.days),
@@ -273,19 +292,19 @@ function qualityCards(side: 'inlet' | 'outlet', plants: DailyPlant[], stats: Pla
           ...per.map((x) => ({ key: x.p.plantId, header: `${x.p.name}${suffix}`, decimals })),
           { key: 'value', header: `Average${suffix}`, decimals },
         ]
-      : [{ key: 'value', header: `Value${suffix}`, decimals }];
+      : qualityCols();
 
     const plantSections: PlantSection[] = per.map((x) => {
       const pDates = [...x.days.keys()].sort();
       const pVals = present(pDates.map((d) => x.days.get(d) ?? null));
       const pStd = limitValue(own.find((_q) => stats.find((s) => s.plantId === x.p.plantId)?.[side]?.some((sq) => sq.code === meta.code))?.limit ?? null);
       const pExceed = pStd === null ? 0 : pVals.filter((v) => pStd !== null && v > pStd).length;
-      const pRows = pDates.map((date) => ({ date, value: x.days.get(date) ?? null }));
+      const pRows = pDates.map((date) => ({ date, standard: pStd, value: x.days.get(date) ?? null }));
       return {
         plantId: x.p.plantId, name: x.p.name, type: x.p.type,
         detail: {
           code: meta.code, kind: 'quality' as PlantDaily['kind'], title: `${meta.name} · ${x.p.name}`, unit,
-          columns: [{ key: 'value', header: `Value${suffix}`, decimals }],
+          columns: qualityCols(),
           rows: pRows,
           footer: [
             foot('Average', mean(pVals), unit), foot('Minimum', low(pVals), unit), foot('Maximum', high(pVals), unit),

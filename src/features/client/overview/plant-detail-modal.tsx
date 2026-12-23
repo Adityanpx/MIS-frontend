@@ -61,11 +61,20 @@ function DailyTable({ d }: { d: PlantDaily }) {
           {d.rows.map((r) => (
             <tr key={String(r.date)} className="even:bg-brand-50">
               <td className="border-line border-b px-3 py-1.5">{fmtDate(String(r.date))}</td>
-              {d.columns.map((c) => (
-                <td key={c.key} className="border-line border-b px-3 py-1.5 text-right">
-                  {cell(r[c.key], c.decimals)}
-                </td>
-              ))}
+              {d.columns.map((c) => {
+                const v = r[c.key];
+                const std = r.standard;
+                const out =
+                  c.flag && typeof v === 'number' && typeof std === 'number' && (c.flag === 'below' ? v < std : v > std);
+                return (
+                  <td
+                    key={c.key}
+                    className={cn('border-line border-b px-3 py-1.5 text-right', out && 'text-danger-700 font-semibold')}
+                  >
+                    {cell(v, c.decimals)}
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>

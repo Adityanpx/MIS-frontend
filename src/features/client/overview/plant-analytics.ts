@@ -117,6 +117,8 @@ export interface PlantDailyCol {
   key: string;
   header: string;
   decimals: number;
+  /** Show the value in red when it is above / below the row's `standard` cell. */
+  flag?: 'above' | 'below';
 }
 export interface PlantDailyFoot {
   label: string;
