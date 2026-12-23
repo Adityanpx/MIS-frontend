@@ -55,15 +55,26 @@ export const copyLabel = (c: CopyType) => c[0].toUpperCase() + c.slice(1);
 const esc = (v: unknown) =>
   String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export function complianceExportTable(rows: ComplianceRecord[], label: string, withPlant: boolean): string {
+/**
+ * The export of one card. One plant: a single table. Client Admin: one table per plant, each under its plant heading
+ * (the same grouping as the popup), so the file reads exactly like the screen.
+ */
+export function complianceExportTable(
+  rows: ComplianceRecord[],
+  label: string,
+  groups?: Array<{ title: string; list: ComplianceRecord[] }>,
+): string {
+  if (groups) {
+    return groups.map((g) => `<h3>${esc(g.title)}</h3>${complianceExportTable(g.list, label)}`).join('<br>');
+  }
   const head = [
-    ...(withPlant ? ['Plant Name'] : []), 'Document', 'Authority', 'BG Number', 'BG Value', 'Policy Number', 'Sum Assured Value',
+    'Document', 'Authority', 'BG Number', 'BG Value', 'Policy Number', 'Sum Assured Value',
     'Premium Amount', 'Persons Insured No', 'Document Code Number', 'Valid From', 'Expiry', 'Copy Type', 'Applicability',
     'Renewal Status', 'Notes',
   ];
   const body = rows.map((r) => {
     const cells = [
-      ...(withPlant ? [r.plantName ?? ''] : []), r.document || label, r.authority ?? '', r.bgNumber ?? '', fmtAmount(r.bgValue),
+      r.document || label, r.authority ?? '', r.bgNumber ?? '', fmtAmount(r.bgValue),
       r.policyNumber ?? '', fmtAmount(r.sumAssuredValue), fmtAmount(r.premiumAmount), r.personsInsuredNo ?? '', r.codeNo ?? '—',
       fmtDmy(r.validFrom), fmtDmy(r.expiry), copyLabel(r.copyType), r.applicability === 'not_applicable' ? 'Not Applicable' : 'Applicable',
       complianceStatus(r).label, r.notes ?? '',

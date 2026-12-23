@@ -285,7 +285,9 @@ export function OverviewView() {
                 title="Statutory Compliance"
                 text="Bank guarantee, insurance, consents and licences of the selected plants"
               />
-              <StatutoryComplianceAcross plants={selected.map((p) => ({ plantId: p.plantId, name: p.name }))} />
+              <StatutoryComplianceAcross
+                plants={selected.map((p) => ({ plantId: p.plantId, name: p.name, code: p.code, capacityMld: p.capacityMld }))}
+              />
             </>
           )}
 

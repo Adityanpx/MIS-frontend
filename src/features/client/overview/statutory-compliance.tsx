@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/dialog';
 import { EmptyState, Skeleton, Spinner } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
-import { fmtDateTime } from '@/lib/format';
+import { fmtDateTime, fmtNum } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { findSource, isWorkmenCompensation, latestPerDocument, previewCode } from '@/shared/compliance-codes';
 import {
@@ -289,7 +289,7 @@ export function ComplianceDetailModal({
 }: {
   /** One plant's tracker (plant-operator page). Leave out, and give `plants`, for the Client Admin's many-plant tracker. */
   plantId?: string;
-  plants?: Array<{ plantId: string; name: string }>;
+  plants?: Array<{ plantId: string; name: string; code?: string; capacityMld?: number }>;
   kind: ComplianceKind | null;
   /** This card's records. */
   records: ComplianceRecord[];
@@ -400,7 +400,87 @@ export function ComplianceDetailModal({
   const isInsurance = kind === 'insurance';
   const isBg = kind === 'bank_guarantee';
   const busy = create.isPending || patch.isPending;
-  const exportTable = () => complianceExportTable(sorted, label, withPlant);
+  const exportTable = () => complianceExportTable(sorted, label, withPlant ? plantGroups : undefined);
+
+  const renderRecord = (r: ComplianceRecord) => {
+      const st = complianceStatus(r);
+      const plantName = withPlant ? (r.plantName ?? nameOf(r.plantId)) : undefined;
+      const rowPlant = plantId ?? r.plantId ?? target;
+      const cell = (dt: string, dd: ReactNode, cls?: string) => (
+        <div className="min-w-0 rounded-lg bg-[#f5f8fb] px-[9px] py-[7px]">
+          <dt className="text-[11px] text-[#74889c]">{dt}</dt>
+          <dd className={cn('mt-[3px] text-[13px] font-bold break-words text-[#294b68]', cls)}>{dd}</dd>
+        </div>
+      );
+      return (
+        <article key={r.id} className="rounded-xl border border-[#dce6ef] bg-white p-[13px]">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-[15px] font-bold text-[#203d59]">{r.document || label}</h3>
+              <span className={cn('mt-[5px] inline-flex items-center rounded-full border px-2 py-[3px] text-[11px] font-extrabold tracking-[.02em]', COPY_CHIP[r.copyType])}>
+                {copyLabel(r.copyType)}
+              </span>
+              <p className="mt-[3px] text-[12px] text-[#71859a]">
+                {plantName ? `${plantName} · ` : ''}
+                {r.authority || 'Issuing authority not entered'}
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-1.5">
+              {([
+                ['Upload Copy', () => uploaders.current.get(r.id)?.(), ''],
+                ['Edit', () => openEdit(r), ''],
+                ['Remove', () => {
+                  if (confirm(`Remove ${r.document || 'this compliance record'}?`)) del.mutate({ plantId: rowPlant, id: r.id });
+                }, 'text-[#b42318]'],
+              ] as const).map(([text, fn, cls]) => (
+                <button
+                  key={text}
+                  type="button"
+                  disabled={text === 'Remove' && del.isPending}
+                  onClick={fn}
+                  className={cn('cursor-pointer rounded-[9px] border border-[#d5e0ec] bg-white px-2 py-[5px] text-[12px] font-bold text-[#2459bd]', cls)}
+                >
+                  {text === 'Upload Copy' && <UploadCloud className="mr-1 inline size-3" />}
+                  {text}
+                </button>
+              ))}
+            </div>
+          </div>
+          <RecordDocuments plantId={rowPlant} recordId={r.id} uploadRef={(fn) => uploaders.current.set(r.id, fn)} />
+          <dl className="mt-[11px] grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(150px,1fr))]">
+            {cell('Document Code Number', r.codeNo || '—')}
+            {cell('Valid from', fmtDmy(r.validFrom))}
+            {cell('Expiry date', fmtDmy(r.expiry))}
+            <div className="min-w-0 rounded-lg bg-[#f5f8fb] px-[9px] py-[7px]">
+              <dt className="text-[11px] text-[#74889c]">Renewal status</dt>
+              <dd className="mt-[3px]">
+                <span className={cn('inline-flex items-center rounded-full px-[9px] py-[5px] text-[12px] font-extrabold', PILL[st.key])}>{st.label}</span>
+              </dd>
+            </div>
+            {cell('Applicability', r.applicability === 'not_applicable' ? 'Not Applicable' : 'Applicable')}
+            {cell('Copy type', copyLabel(r.copyType))}
+            {isBg && cell('BG Number', r.bgNumber || '—')}
+            {isBg && cell('BG Value', fmtAmount(r.bgValue) || '—')}
+            {isInsurance && cell('Policy Number', r.policyNumber || '—')}
+            {isInsurance && cell('Sum Assured Value', fmtAmount(r.sumAssuredValue) || '—')}
+            {isInsurance && cell('Premium Amount', fmtAmount(r.premiumAmount) || '—')}
+            {isInsurance && isWorkmenCompensation(r.document) && cell('Persons Insured No', r.personsInsuredNo ?? '—')}
+          </dl>
+          {r.notes && <p className="mt-2 text-[12px] text-[#71859a]">{r.notes}</p>}
+        </article>
+      );
+  };
+
+  /** Client Admin: the records grouped under one heading per plant, as the 9-plant dashboard does. */
+  const plantGroups = withPlant
+    ? [
+        ...(plants ?? []).map((p) => ({
+          id: p.plantId,
+          title: [p.name, p.code && p.code !== p.name ? p.code : null, p.capacityMld ? `${fmtNum(p.capacityMld, 0)} MLD` : null].filter(Boolean).join(' · '),
+          list: sorted.filter((r) => r.plantId === p.plantId),
+        })),
+      ].filter((g) => g.list.length > 0)
+    : [];
 
   return (
     <Modal
@@ -408,7 +488,7 @@ export function ComplianceDetailModal({
       onOpenChange={close}
       size="2xl"
       title={<span className="text-[24px] font-bold text-[#174bff]">{label}</span>}
-      description={`${records.length} tracked ${records.length === 1 ? 'record' : 'records'}`}
+      description={`${records.length} tracked ${records.length === 1 ? 'record' : 'records'}${withPlant && plants ? ` · ${plants.length} selected ${plants.length === 1 ? 'plant' : 'plants'}` : ''}`}
       footer={
         <>
           <Button variant="secondary" onClick={() => exportComplianceExcel(exportTable(), label)}>Export Excel</Button>
@@ -438,76 +518,18 @@ export function ComplianceDetailModal({
           </div>
         )}
 
-        <div className="grid gap-2.5">
-          {sorted.map((r) => {
-            const st = complianceStatus(r);
-            const plantName = withPlant ? (r.plantName ?? nameOf(r.plantId)) : undefined;
-            const rowPlant = plantId ?? r.plantId ?? target;
-            const cell = (dt: string, dd: ReactNode, cls?: string) => (
-              <div className="min-w-0 rounded-lg bg-[#f5f8fb] px-[9px] py-[7px]">
-                <dt className="text-[11px] text-[#74889c]">{dt}</dt>
-                <dd className={cn('mt-[3px] text-[13px] font-bold break-words text-[#294b68]', cls)}>{dd}</dd>
-              </div>
-            );
-            return (
-              <article key={r.id} className="rounded-xl border border-[#dce6ef] bg-white p-[13px]">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-[15px] font-bold text-[#203d59]">{r.document || label}</h3>
-                    <span className={cn('mt-[5px] inline-flex items-center rounded-full border px-2 py-[3px] text-[11px] font-extrabold tracking-[.02em]', COPY_CHIP[r.copyType])}>
-                      {copyLabel(r.copyType)}
-                    </span>
-                    <p className="mt-[3px] text-[12px] text-[#71859a]">
-                      {plantName ? `${plantName} · ` : ''}
-                      {r.authority || 'Issuing authority not entered'}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 gap-1.5">
-                    {([
-                      ['Upload Copy', () => uploaders.current.get(r.id)?.(), ''],
-                      ['Edit', () => openEdit(r), ''],
-                      ['Remove', () => {
-                        if (confirm(`Remove ${r.document || 'this compliance record'}?`)) del.mutate({ plantId: rowPlant, id: r.id });
-                      }, 'text-[#b42318]'],
-                    ] as const).map(([text, fn, cls]) => (
-                      <button
-                        key={text}
-                        type="button"
-                        disabled={text === 'Remove' && del.isPending}
-                        onClick={fn}
-                        className={cn('cursor-pointer rounded-[9px] border border-[#d5e0ec] bg-white px-2 py-[5px] text-[12px] font-bold text-[#2459bd]', cls)}
-                      >
-                        {text === 'Upload Copy' && <UploadCloud className="mr-1 inline size-3" />}
-                        {text}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <RecordDocuments plantId={rowPlant} recordId={r.id} uploadRef={(fn) => uploaders.current.set(r.id, fn)} />
-                <dl className="mt-[11px] grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(150px,1fr))]">
-                  {cell('Document Code Number', r.codeNo || '—')}
-                  {cell('Valid from', fmtDmy(r.validFrom))}
-                  {cell('Expiry date', fmtDmy(r.expiry))}
-                  <div className="min-w-0 rounded-lg bg-[#f5f8fb] px-[9px] py-[7px]">
-                    <dt className="text-[11px] text-[#74889c]">Renewal status</dt>
-                    <dd className="mt-[3px]">
-                      <span className={cn('inline-flex items-center rounded-full px-[9px] py-[5px] text-[12px] font-extrabold', PILL[st.key])}>{st.label}</span>
-                    </dd>
-                  </div>
-                  {cell('Applicability', r.applicability === 'not_applicable' ? 'Not Applicable' : 'Applicable')}
-                  {cell('Copy type', copyLabel(r.copyType))}
-                  {isBg && cell('BG Number', r.bgNumber || '—')}
-                  {isBg && cell('BG Value', fmtAmount(r.bgValue) || '—')}
-                  {isInsurance && cell('Policy Number', r.policyNumber || '—')}
-                  {isInsurance && cell('Sum Assured Value', fmtAmount(r.sumAssuredValue) || '—')}
-                  {isInsurance && cell('Premium Amount', fmtAmount(r.premiumAmount) || '—')}
-                  {isInsurance && isWorkmenCompensation(r.document) && cell('Persons Insured No', r.personsInsuredNo ?? '—')}
-                </dl>
-                {r.notes && <p className="mt-2 text-[12px] text-[#71859a]">{r.notes}</p>}
-              </article>
-            );
-          })}
-        </div>
+        {withPlant ? (
+          <div className="space-y-3">
+            {plantGroups.map((g) => (
+              <section key={g.id} className="rounded-[15px] border border-[#d8e3ed] bg-white p-3.5">
+                <h3 className="mb-2.5 text-[17px] font-bold text-[#203d59]">{g.title}</h3>
+                <div className="grid gap-2.5">{g.list.map(renderRecord)}</div>
+              </section>
+            ))}
+          </div>
+        ) : (
+          <div className="grid gap-2.5">{sorted.map(renderRecord)}</div>
+        )}
 
         <details
           ref={editorRef}
@@ -693,7 +715,11 @@ export function StatutoryComplianceSection({ plantId }: { plantId: string }) {
 }
 
 /** Client Admin: the same six cards, counting the latest documents of every selected plant. */
-export function StatutoryComplianceAcross({ plants }: { plants: Array<{ plantId: string; name: string }> }) {
+export function StatutoryComplianceAcross({
+  plants,
+}: {
+  plants: Array<{ plantId: string; name: string; code?: string; capacityMld?: number }>;
+}) {
   const q = useComplianceAcross(plants.map((p) => p.plantId));
   const [openKind, setOpenKind] = useState<ComplianceKind | null>(null);
   const records = q.data ?? [];
