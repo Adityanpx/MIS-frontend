@@ -16,15 +16,10 @@ import type { OmSummary } from './types';
 
 /* ------------------------------------------------------------------ aging blocks (all open a plant-wise popup) */
 
-/** Card tint by meaning: blue = to collect, green = not yet due, red = not billed; overdue deepens with age. */
+/** One tint per row: blue for the payment totals, yellow for the overdue ages. */
 const TONE = {
   blue: 'bg-brand-50 border-brand-200 hover:border-brand-400',
-  green: 'bg-success-50 border-success-100 hover:border-success-400',
   yellow: 'bg-caution-50 border-caution-200 hover:border-warning-500',
-  orange: 'bg-warning-50 border-warning-100 hover:border-warning-500',
-  deepOrange: 'bg-warning-100 border-warning-100 hover:border-warning-600',
-  red: 'bg-danger-50 border-danger-100 hover:border-danger-500',
-  deepRed: 'bg-danger-100 border-danger-100 hover:border-danger-600',
 };
 
 interface AgingCard {
@@ -35,16 +30,16 @@ interface AgingCard {
 
 const TOP: AgingCard[] = [
   { key: 'due', label: 'Total Due Payment Value', tone: 'blue' },
-  { key: 'notDue', label: 'Total Not Due Payments Value', tone: 'green' },
-  { key: 'notSubmitted', label: 'Total Bill Not Submitted Value', tone: 'red' },
+  { key: 'notDue', label: 'Total Not Due Payments Value', tone: 'blue' },
+  { key: 'notSubmitted', label: 'Total Bill Not Submitted Value', tone: 'blue' },
 ];
 
 const OVERDUE: AgingCard[] = [
   { key: 'overdue_0_90', label: 'Overdue Value 0 to 90 Days', tone: 'yellow' },
-  { key: 'overdue_91_180', label: 'Overdue Value 91 to 180 Days', tone: 'orange' },
-  { key: 'overdue_181_270', label: 'Overdue Value 181 to 270 Days', tone: 'deepOrange' },
-  { key: 'overdue_271_365', label: 'Overdue Value 271 to 365 Days', tone: 'red' },
-  { key: 'overdue_beyond_365', label: 'Overdue Value beyond 365 Days', tone: 'deepRed' },
+  { key: 'overdue_91_180', label: 'Overdue Value 91 to 180 Days', tone: 'yellow' },
+  { key: 'overdue_181_270', label: 'Overdue Value 181 to 270 Days', tone: 'yellow' },
+  { key: 'overdue_271_365', label: 'Overdue Value 271 to 365 Days', tone: 'yellow' },
+  { key: 'overdue_beyond_365', label: 'Overdue Value beyond 365 Days', tone: 'yellow' },
 ];
 
 function AgingBlock({ label, tone, value, onOpen }: { label: string; tone: AgingCard['tone']; value: number; onOpen: () => void }) {
