@@ -45,7 +45,7 @@ function StaffCardView({ r, onOpen }: { r: PlantStaffRow; onOpen: () => void }) 
         <StatBox label="Total" value={n(r.total)} unit="Nos" />
         <StatBox label="Vacant" value={n(r.vacant)} unit="Nos" />
         <StatBox label="On-Leave" value={n(r.leave)} unit="Nos" />
-        <StatBox label="Absent" value={n(r.absent)} unit="Nos" />
+        <StatBox label="Absent" value={n(r.absent)} unit="Nos" danger />
       </div>
     </ClickCard>
   );
@@ -69,7 +69,7 @@ function SafetyCardView({ r, onOpen }: { r: PlantSafetyRow; onOpen: () => void }
 function ExpenseCardView({ e, onOpen }: { e: PlantExpenses; onOpen: () => void }) {
   const m = (v: number | null) => (v === null ? '—' : `₹ ${fmtNum(v, 0)}`);
   return (
-    <ClickCard title="Today's Expense Amount" onClick={onOpen}>
+    <ClickCard title="Expense Amount" onClick={onOpen}>
       <Big value={`₹ ${fmtNum(e.total, 0)}`} unit="" />
       <div className="mt-2.5 grid grid-cols-2 gap-1.5">
         <StatBox label="Expense Description" value={e.description ?? '—'} wide />

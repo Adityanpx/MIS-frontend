@@ -425,7 +425,7 @@ export function portfolioCards(daily: OverviewDaily, selected: PlantAnalytics[])
     if (!plants.some((p) => p.tables.some((t) => t.key === 'expense'))) return null;
     const c = sumCard({
       code: 'expense',
-      name: "Today's Expense Amount",
+      name: 'Expense Amount',
       unit: '₹',
       decimals: 0,
       table: 'expense',
