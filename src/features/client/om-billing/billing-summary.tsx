@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/misc';
+import { cn } from '@/lib/utils';
 import { BillingDetailModal, type AgingBucket, type DetailMode } from './billing-detail-modal';
 import { billDate, rupee } from './money';
 import type { ReconKey } from './recon-body';
@@ -15,24 +16,44 @@ import type { OmSummary } from './types';
 
 /* ------------------------------------------------------------------ aging blocks (all open a plant-wise popup) */
 
-const TOP: Array<{ key: AgingBucket; label: string }> = [
-  { key: 'due', label: 'Total Due Payment Value' },
-  { key: 'notDue', label: 'Total Not Due Payments Value' },
-  { key: 'notSubmitted', label: 'Total Bill Not Submitted Value' },
+/** Card tint by meaning: blue = to collect, green = not yet due, red = not billed; overdue deepens with age. */
+const TONE = {
+  blue: 'bg-brand-50 border-brand-200 hover:border-brand-400',
+  green: 'bg-success-50 border-success-100 hover:border-success-400',
+  yellow: 'bg-caution-50 border-caution-200 hover:border-warning-500',
+  orange: 'bg-warning-50 border-warning-100 hover:border-warning-500',
+  deepOrange: 'bg-warning-100 border-warning-100 hover:border-warning-600',
+  red: 'bg-danger-50 border-danger-100 hover:border-danger-500',
+  deepRed: 'bg-danger-100 border-danger-100 hover:border-danger-600',
+};
+
+interface AgingCard {
+  key: AgingBucket;
+  label: string;
+  tone: keyof typeof TONE;
+}
+
+const TOP: AgingCard[] = [
+  { key: 'due', label: 'Total Due Payment Value', tone: 'blue' },
+  { key: 'notDue', label: 'Total Not Due Payments Value', tone: 'green' },
+  { key: 'notSubmitted', label: 'Total Bill Not Submitted Value', tone: 'red' },
 ];
 
-const OVERDUE: Array<{ key: AgingBucket; label: string }> = [
-  { key: 'overdue_0_90', label: 'Overdue Value 0 to 90 Days' },
-  { key: 'overdue_91_180', label: 'Overdue Value 91 to 180 Days' },
-  { key: 'overdue_181_270', label: 'Overdue Value 181 to 270 Days' },
-  { key: 'overdue_271_365', label: 'Overdue Value 271 to 365 Days' },
-  { key: 'overdue_beyond_365', label: 'Overdue Value beyond 365 Days' },
+const OVERDUE: AgingCard[] = [
+  { key: 'overdue_0_90', label: 'Overdue Value 0 to 90 Days', tone: 'yellow' },
+  { key: 'overdue_91_180', label: 'Overdue Value 91 to 180 Days', tone: 'orange' },
+  { key: 'overdue_181_270', label: 'Overdue Value 181 to 270 Days', tone: 'deepOrange' },
+  { key: 'overdue_271_365', label: 'Overdue Value 271 to 365 Days', tone: 'red' },
+  { key: 'overdue_beyond_365', label: 'Overdue Value beyond 365 Days', tone: 'deepRed' },
 ];
 
-function AgingBlock({ label, value, onOpen }: { label: string; value: number; onOpen: () => void }) {
+function AgingBlock({ label, tone, value, onOpen }: { label: string; tone: AgingCard['tone']; value: number; onOpen: () => void }) {
   return (
     <Card
-      className="hover:border-brand-300 cursor-pointer p-4 transition-[border-color,box-shadow] duration-200 active:scale-[0.98]"
+      className={cn(
+        'h-full cursor-pointer p-4 transition-[border-color,box-shadow] duration-200 active:scale-[0.98]',
+        TONE[tone],
+      )}
       onClick={onOpen}
       role="button"
       tabIndex={0}
@@ -44,7 +65,7 @@ function AgingBlock({ label, value, onOpen }: { label: string; value: number; on
         }
       }}
     >
-      <span className="text-ink-500 block text-xs font-medium">{label}</span>
+      <span className="text-warning-600 block text-xs font-semibold">{label}</span>
       <p className="text-brand-600 tabular mt-2 text-xl font-bold tracking-tight">
         <CountUp value={value} format={rupee} />
       </p>
@@ -207,6 +228,7 @@ export function BillingSummarySection({
           <StaggerItem key={b.key}>
             <AgingBlock
               label={b.label}
+              tone={b.tone}
               value={aging[b.key]}
               onOpen={() => setMode({ kind: 'aging', bucket: b.key })}
             />
@@ -218,6 +240,7 @@ export function BillingSummarySection({
           <StaggerItem key={b.key}>
             <AgingBlock
               label={b.label}
+              tone={b.tone}
               value={aging[b.key]}
               onOpen={() => setMode({ kind: 'aging', bucket: b.key })}
             />
