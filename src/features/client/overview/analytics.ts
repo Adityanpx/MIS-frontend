@@ -66,7 +66,10 @@ export const lastDay = () => addDays(todayIST(), -1);
 export const weeksIn = (year: string, month: string) =>
   Math.ceil(Number(endOfMonth(`${year}-${month}-01`).slice(8)) / 7);
 
-export function parseFilters(get: (k: string) => string | undefined): OverviewFilters {
+export function parseFilters(
+  get: (k: string) => string | undefined,
+  defaultKind: PeriodKind = 'daily',
+): OverviewFilters {
   const last = lastDay();
   const raw = get('date');
   const date = raw && isValidISODate(raw) && raw <= last ? raw : last;
@@ -78,7 +81,7 @@ export function parseFilters(get: (k: string) => string | undefined): OverviewFi
   const sec = get('sections');
   return {
     period: {
-      kind: isKind(kind) ? kind : 'daily',
+      kind: isKind(kind) ? kind : defaultKind,
       date,
       year: rawYear && /^\d{4}$/.test(rawYear) ? rawYear : last.slice(0, 4),
       month: rawMonth && /^(0[1-9]|1[0-2])$/.test(rawMonth) ? rawMonth : last.slice(5, 7),
@@ -98,7 +101,7 @@ export function parseFilters(get: (k: string) => string | undefined): OverviewFi
 /** The URL parameters of a period selection (what Apply writes). */
 export function periodParams(p: PeriodSel): Record<string, string | null> {
   return {
-    period: p.kind === 'daily' ? null : p.kind,
+    period: p.kind, // always written: each overview has its own default
     date: p.kind === 'daily' ? p.date : null,
     year: p.kind === 'weekly' || p.kind === 'monthly' || p.kind === 'yearly' ? p.year : null,
     month: p.kind === 'weekly' || p.kind === 'monthly' ? p.month : null,

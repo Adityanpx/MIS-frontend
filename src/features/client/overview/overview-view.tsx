@@ -167,7 +167,7 @@ export function OverviewView() {
   const q = useOverview();
   const { get, set } = useQueryState();
   const o = q.data;
-  const f = useMemo(() => parseFilters(get), [get]);
+  const f = useMemo(() => parseFilters(get, 'monthly'), [get]);
   const period = useMemo(() => resolvePeriod(f.period), [f.period]);
   const a = useAnalytics(period.from, period.to);
 

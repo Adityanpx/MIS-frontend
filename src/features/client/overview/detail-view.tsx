@@ -92,7 +92,7 @@ const csvCell = (v: unknown) => `"${String(v ?? '').replaceAll('"', '""')}"`;
 export function OverviewDetailView() {
   const { get } = useQueryState();
   const o = useOverview().data;
-  const f = useMemo(() => parseFilters(get), [get]);
+  const f = useMemo(() => parseFilters(get, 'monthly'), [get]);
   const period = useMemo(() => resolvePeriod(f.period), [f.period]);
   const kind = get('kind') ?? 'treated';
   const chem = get('chem') && /^[A-Z0-9_]+$/.test(get('chem')!) ? get('chem') : undefined;
