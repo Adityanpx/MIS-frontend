@@ -9,6 +9,7 @@ import { Input, Textarea } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
+import { todayIST } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { useClientAuth } from '@/lib/auth/client-auth';
 import type { BillInput } from './hooks';
@@ -53,7 +54,7 @@ function Block({ title, tone, children }: { title?: string; tone?: 'brand' | 'da
 
 const IN = 'h-9 px-3.5 text-[13px]';
 
-/** The client's "Add Monthly Bill" form: GST, total, certified amount and the due date (submission + the days entered) calculate live. */
+/** The client's "Add Monthly Bill" form: GST, total, short certified amount and the due date (submission + the days entered) calculate live. */
 export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMutation }: BillFormProps) {
   const { profile } = useClientAuth();
   const plants = profile?.plants.filter((p) => p.setupStatus !== 'closed') ?? [];
@@ -78,7 +79,9 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
   const [withholdReleased, setWithholdReleased] = useState(editing ? String(editing.withholdReleased) : '0');
   const [statutoryDeduction, setStatutoryDeduction] = useState(editing ? String(editing.statutoryDeduction) : '0');
   const [otherDeduction, setOtherDeduction] = useState(editing ? String(editing.otherDeduction) : '0');
-  const [shortCertified, setShortCertified] = useState(editing ? String(editing.shortCertified) : '0');
+  const [certifiedInput, setCertifiedInput] = useState(
+    editing && editing.certifiedAmount !== null ? String(editing.certifiedAmount) : '',
+  );
   const [notes, setNotes] = useState(editing?.notes ?? '');
   const [error, setError] = useState<string | null>(null);
 
@@ -101,23 +104,36 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
     num(statutoryDeduction) -
     num(otherDeduction) +
     num(withholdReleased);
-  const certified = netPayable - num(shortCertified);
+  // typed by the user; empty = not certified yet, so nothing is short
+  const certified = certifiedInput.trim() === '' ? null : num(certifiedInput);
+  const shortCertified = certified === null ? 0 : Math.round((netPayable - certified) * 100) / 100;
   const totalDeduction =
     num(sdDeduction) + num(statutoryDeduction) + num(penaltyDeduction) + num(withholdDeduction) + num(otherDeduction);
   const daysOk = /^\d{1,4}$/.test(dueDays.trim()) && Number(dueDays) <= 3650;
   const dueDate = submissionDate && daysOk ? addDaysIso(submissionDate, Number(dueDays)) : null;
 
+  const today = todayIST();
+  /** The last day "Work Done Period Up To" can take: the end of the From month, but never after today. */
+  const lastServiceDay = (from: string) => {
+    const end = monthEndIso(from);
+    return end < today ? end : today;
+  };
+
   function pickServiceFrom(d: string | null) {
     setServiceFrom(d);
-    // a monthly bill: default "Service To" to the month end
-    if (d && (!serviceTo || serviceTo < d)) setServiceTo(monthEndIso(d));
+    // the period stays inside one month: default "Up To" to the month end
+    if (d && (!serviceTo || serviceTo < d || serviceTo.slice(0, 7) !== d.slice(0, 7))) setServiceTo(lastServiceDay(d));
   }
 
   async function save() {
     if (!plantId) return setError('Select a plant.');
     if (!serviceFrom || !serviceTo) return setError('Enter the service period (from and to).');
     if (serviceTo < serviceFrom) return setError('Service To must not be before Service From.');
+    if (serviceTo.slice(0, 7) !== serviceFrom.slice(0, 7)) return setError('The work done period must be within one month.');
+    if (serviceTo > today) return setError('The work done period cannot be after today.');
     if (!submissionDate) return setError('Enter the submission date.');
+    if (submissionDate > today) return setError('The bill submission date cannot be after today.');
+    if (certified !== null && shortCertified < 0) return setError('Client certified amount cannot be more than the net payable amount.');
     if (!daysOk) return setError('Enter the payment due days as a whole number (0 to 3650).');
     if (!fixedCharge && !variableCharge) return setError('Enter at least a fixed or variable amount.');
     setError(null);
@@ -136,7 +152,7 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
       withholdReleased: num(withholdReleased),
       statutoryDeduction: num(statutoryDeduction),
       otherDeduction: num(otherDeduction),
-      shortCertified: num(shortCertified),
+      certifiedAmount: certified,
       notes: notes.trim() || undefined,
     };
     try {
@@ -173,13 +189,19 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
           </Field>
 
           <Field label="Bill Submission Date" required className="lg:col-span-4 lg:col-start-1">
-            <DateField size="sm" value={submissionDate} onChange={setSubmissionDate} />
+            <DateField size="sm" value={submissionDate} onChange={setSubmissionDate} max={today} />
           </Field>
           <Field label="Work Done Period From" required className="lg:col-span-4">
-            <DateField size="sm" value={serviceFrom} onChange={pickServiceFrom} />
+            <DateField size="sm" value={serviceFrom} onChange={pickServiceFrom} max={today} />
           </Field>
           <Field label="Work Done Period Up To" required className="lg:col-span-4">
-            <DateField size="sm" value={serviceTo} onChange={setServiceTo} min={serviceFrom} />
+            <DateField
+              size="sm"
+              value={serviceTo}
+              onChange={setServiceTo}
+              min={serviceFrom}
+              max={serviceFrom ? lastServiceDay(serviceFrom) : today}
+            />
           </Field>
 
           <Field label="Payment Due (days after submission)" required className="lg:col-span-3 lg:col-start-1">
@@ -230,17 +252,17 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
         </Block>
 
         <Block>
-          <Field label="Short Certified Amount (₹)" className="lg:col-span-3">
-            <Input className={IN} inputMode="decimal" value={shortCertified} onChange={(e) => setShortCertified(e.target.value)} placeholder="0" />
+          <Field label="Refundable Withhold Released Amount (₹)" className="lg:col-span-3">
+            <Input className={IN} inputMode="decimal" value={withholdReleased} onChange={(e) => setWithholdReleased(e.target.value)} placeholder="0" />
           </Field>
           <Field label="Net Payable Amount (₹)" className="lg:col-span-3">
             <ReadOnly value={netPayable.toFixed(2)} />
           </Field>
-          <Field label="Refundable Withhold Released Amount (₹)" className="lg:col-span-3">
-            <Input className={IN} inputMode="decimal" value={withholdReleased} onChange={(e) => setWithholdReleased(e.target.value)} placeholder="0" />
-          </Field>
           <Field label="Client Certified Amount (₹)" className="lg:col-span-3">
-            <ReadOnly value={certified.toFixed(2)} />
+            <Input className={IN} inputMode="decimal" value={certifiedInput} onChange={(e) => setCertifiedInput(e.target.value)} placeholder="Enter when certified" />
+          </Field>
+          <Field label="Short Certified Amount (₹)" className="lg:col-span-3">
+            <ReadOnly value={shortCertified.toFixed(2)} className={shortCertified < 0 ? 'text-danger-600' : undefined} />
           </Field>
         </Block>
 
@@ -250,7 +272,7 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
       </div>
 
       <p className="text-ink-400 mt-3 text-[11px]">
-        Net payable = total − total deduction + withhold released. Certified = net payable − short certified ({rupee(certified)}).
+        Net payable = total − total deduction + withhold released. Short certified = net payable − client certified ({rupee(shortCertified)}).
       </p>
 
       <div className="mt-3 flex justify-end gap-2">

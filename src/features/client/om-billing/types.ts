@@ -26,7 +26,7 @@ export interface OmBill {
   otherDeduction: number;
   /** Net payable the client did not certify. */
   shortCertified: number;
-  certifiedAmount: number;
+  certifiedAmount: number | null;
   notes: string | null;
   createdAt: string;
   updatedAt: string | null;
@@ -172,7 +172,7 @@ export interface OmOutstandingRow {
   serviceMonth: string;
   submissionDate: string;
   dueDate: string;
-  certifiedAmount: number;
+  certifiedAmount: number | null;
   outstanding: number;
   /** Days past the due date at the period end; negative = not yet due. */
   daysOverdue: number;

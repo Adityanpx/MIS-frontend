@@ -86,7 +86,7 @@ export type BillInput = {
   withholdReleased?: number;
   statutoryDeduction?: number;
   otherDeduction?: number;
-  shortCertified?: number;
+  certifiedAmount?: number | null;
   notes?: string;
 };
 

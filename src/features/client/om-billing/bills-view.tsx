@@ -44,7 +44,7 @@ export function OmBillsView({ headless }: { headless?: boolean } = {}) {
       hideBelow: 'md',
     },
     { key: 'certified', header: 'Certified', align: 'right', cell: (r) =>
-      <span className="text-success-600 font-medium">{fmtMoney(r.certifiedAmount)}</span>,
+      <span className="text-success-600 font-medium">{r.certifiedAmount === null ? '—' : fmtMoney(r.certifiedAmount)}</span>,
     },
     { key: 'actions', header: '', width: '44px', cell: (r) => (
       <Button variant="secondary" size="sm" onClick={() => setEditing(r)}>

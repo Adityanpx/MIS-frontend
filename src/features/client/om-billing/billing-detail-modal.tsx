@@ -208,7 +208,7 @@ function cellText(kind: Kind, v: unknown): string {
 
 /** Fixed column widths (px) by kind, so every amount column is the same width and headings wrap instead of stretching it. */
 const COL_W: Record<Kind, number> = { entry: 118, text: 84, date: 100, month: 106, money: 112, rate: 62, balance: 124, spacer: 16 };
-const SHEET_TH = 'whitespace-normal align-bottom leading-snug px-2.5 py-2.5 break-words';
+const SHEET_TH = 'whitespace-normal align-top leading-snug px-2.5 py-2.5 break-words';
 const SHEET_TD = 'px-2.5';
 
 const BALANCE_TD = 'bg-brand-50 text-brand-700 font-semibold';
@@ -519,7 +519,7 @@ function AgingTable({
             <Td>{monthName(r.serviceMonth)}</Td>
             <Td>{billDate(r.submissionDate)}</Td>
             <Td>{billDate(r.dueDate)}</Td>
-            <Td right>{rupee(r.certifiedAmount)}</Td>
+            <Td right>{r.certifiedAmount === null ? 'Not certified' : rupee(r.certifiedAmount)}</Td>
             <Td right>{rupee(r.outstanding)}</Td>
             <Td>{r.daysOverdue < 0 ? 'Not due' : `${r.daysOverdue} days`}</Td>
             <Td>
