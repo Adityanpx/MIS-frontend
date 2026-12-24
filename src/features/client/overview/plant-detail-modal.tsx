@@ -50,7 +50,10 @@ function DailyTable({ d }: { d: PlantDaily }) {
             {d.columns.map((c) => (
               <th
                 key={c.key}
-                className="border-brand-700 bg-brand-800 sticky top-0 z-2 border-b px-3 py-2 text-right text-xs font-semibold text-white"
+                className={cn(
+                  'border-brand-700 sticky top-0 z-2 border-b px-3 py-2 text-right text-xs font-semibold text-white',
+                  c.key === 'absent' ? 'bg-danger-600' : 'bg-brand-800',
+                )}
               >
                 {c.header}
               </th>
@@ -69,7 +72,10 @@ function DailyTable({ d }: { d: PlantDaily }) {
                 return (
                   <td
                     key={c.key}
-                    className={cn('border-line border-b px-3 py-1.5 text-right', out && 'text-danger-600 font-semibold')}
+                    className={cn(
+                      'border-line border-b px-3 py-1.5 text-right',
+                      (out || c.key === 'absent') && 'text-danger-600 font-semibold',
+                    )}
                   >
                     {cell(v, c.decimals)}
                   </td>
@@ -79,19 +85,20 @@ function DailyTable({ d }: { d: PlantDaily }) {
           ))}
         </tbody>
         <tfoot>
-          {d.footer.map((f) => (
-            <tr key={f.label} className={cn('font-semibold', f.exceeded ? 'bg-danger-50' : 'bg-success-50')}>
-              <td className={cn('border-line border-b px-3 py-1.5', f.exceeded && 'text-danger-600')}>
-                {f.label}
-              </td>
-              <td
-                colSpan={d.columns.length}
-                className={cn('border-line border-b px-3 py-1.5 text-right', f.exceeded && 'text-danger-600')}
-              >
-                {footText(f, footDecimals)}
-              </td>
-            </tr>
-          ))}
+          {d.footer.map((f) => {
+            const red = f.exceeded || (d.kind === 'staff' && f.label.endsWith('Absent'));
+            return (
+              <tr key={f.label} className={cn('font-semibold', red ? 'bg-danger-50' : 'bg-success-50')}>
+                <td className={cn('border-line border-b px-3 py-1.5', red && 'text-danger-600')}>{f.label}</td>
+                <td
+                  colSpan={d.columns.length}
+                  className={cn('border-line border-b px-3 py-1.5 text-right', red && 'text-danger-600')}
+                >
+                  {footText(f, footDecimals)}
+                </td>
+              </tr>
+            );
+          })}
         </tfoot>
       </table>
     </div>

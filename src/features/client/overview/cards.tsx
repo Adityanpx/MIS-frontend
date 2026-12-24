@@ -34,17 +34,19 @@ export function StatBox({
   value,
   unit,
   wide,
+  danger,
 }: {
   label: string;
   value: ReactNode;
   unit?: string;
   wide?: boolean;
+  danger?: boolean;
 }) {
   return (
     <div className={cn('bg-canvas rounded-lg px-2.5 py-1.5', wide && 'col-span-2')}>
-      <div className="text-ink-500 text-[10px] font-medium">{label}</div>
+      <div className={cn('text-[10px] font-medium', danger ? 'text-danger-600' : 'text-ink-500')}>{label}</div>
       <div className="flex items-baseline justify-between gap-1">
-        <b className="text-ink-900 tabular min-w-0 truncate text-[13px]">{value}</b>
+        <b className={cn('tabular min-w-0 truncate text-[13px]', danger ? 'text-danger-600' : 'text-ink-900')}>{value}</b>
         {unit && <span className="text-ink-400 shrink-0 text-[10px]">({unit})</span>}
       </div>
     </div>

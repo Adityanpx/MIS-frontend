@@ -59,7 +59,7 @@ export function PortfolioSections({
         <StatBox label="Total" value={num(r.total)} unit="Nos" />
         <StatBox label="Vacant" value={num(r.vacant)} unit="Nos" />
         <StatBox label="On-Leave" value={num(r.leave)} unit="Nos" />
-        <StatBox label="Absent" value={num(r.absent)} unit="Nos" />
+        <StatBox label="Absent" value={num(r.absent)} unit="Nos" danger />
       </div>
     </ClickCard>
   );
