@@ -16,10 +16,10 @@ import type { OmSummary } from './types';
 
 /* ------------------------------------------------------------------ aging blocks (all open a plant-wise popup) */
 
-/** One tint per row: blue for the payment totals, yellow for the overdue ages. */
+/** Every tile uses the same light grey as the figures inside the two big cards; only the hover border differs per row. */
 const TONE = {
-  blue: 'bg-brand-50 border-brand-200 hover:border-brand-400',
-  yellow: 'bg-caution-50 border-caution-200 hover:border-warning-500',
+  blue: 'bg-canvas border-line hover:border-brand-400',
+  yellow: 'bg-canvas border-line hover:border-warning-500',
 };
 
 interface AgingCard {
