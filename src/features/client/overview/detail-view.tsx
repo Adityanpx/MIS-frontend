@@ -35,6 +35,8 @@ const KINDS_OF: Record<SectionId, string[]> = {
   staff: ['staff'],
   safety: ['safety'],
   expenses: ['expense'],
+  breakdown: [],
+  preventive: [],
   statutory: [],
   billing: [],
 };

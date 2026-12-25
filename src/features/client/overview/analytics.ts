@@ -9,7 +9,7 @@ import { qk } from '@/lib/query/keys';
 
 /* ------------------------------------------------------------------ filters (all of them live in the URL) */
 export type PeriodKind = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
-export type SectionId = 'key' | 'quality' | 'chemicals' | 'staff' | 'safety' | 'expenses' | 'statutory' | 'billing';
+export type SectionId = 'key' | 'quality' | 'chemicals' | 'staff' | 'safety' | 'expenses' | 'breakdown' | 'preventive' | 'statutory' | 'billing';
 
 export const PERIOD_KINDS: Array<{ value: PeriodKind; label: string }> = [
   { value: 'daily', label: 'Daily' },
@@ -25,6 +25,8 @@ export const SECTIONS: Array<{ id: SectionId; label: string }> = [
   { id: 'staff', label: 'Staff Attendance' },
   { id: 'safety', label: 'Safety Items' },
   { id: 'expenses', label: 'Local Site Expenses' },
+  { id: 'breakdown', label: 'Breakdown Maintenance' },
+  { id: 'preventive', label: 'Preventive Maintenance' },
   { id: 'statutory', label: 'Statutory Compliance' },
   { id: 'billing', label: 'Billing & Payment' },
 ];

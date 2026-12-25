@@ -13,6 +13,8 @@ export const USER_GROUPS = [
   { id: 'staff', label: 'Staff Attendance' },
   { id: 'safety', label: 'Safety Items' },
   { id: 'expenses', label: 'Local Site Expenses' },
+  { id: 'breakdown', label: 'Breakdown Maintenance' },
+  { id: 'preventive', label: 'Preventive Maintenance' },
   { id: 'statutory', label: 'Statutory Compliance' },
   { id: 'billing', label: 'Billing & Payment' },
 ] as const;

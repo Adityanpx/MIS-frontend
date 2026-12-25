@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState, Skeleton } from '@/components/ui/misc';
@@ -23,19 +23,23 @@ export function PortfolioSections({
   from,
   to,
   dates,
+  maintenance,
 }: {
   f: OverviewFilters;
   plants: PlantAnalytics[];
   from: string;
   to: string;
   dates: string;
+  /** Breakdown and preventive maintenance, shown between safety items and expenses. */
+  maintenance?: ReactNode;
 }) {
   const q = useDaily({ from, to, kinds: KINDS });
   const cards = useMemo(() => (q.data ? portfolioCards(q.data, plants) : null), [q.data, plants]);
   const [detail, setDetail] = useState<{ data: PortfolioCard['detail']; sections: PlantSection[] } | null>(null);
   const has = (s: string) => f.sections.includes(s as never);
 
-  if (!f.sections.some((s) => s !== 'statutory' && s !== 'billing')) return null;
+  const elsewhere = ['breakdown', 'preventive', 'statutory', 'billing'];
+  if (!f.sections.some((s) => !elsewhere.includes(s))) return <>{maintenance}</>;
   if (!cards)
     return q.isError ? (
       <Card className="mt-6">
@@ -126,6 +130,8 @@ export function PortfolioSections({
           )}
         </>
       )}
+
+      {maintenance}
 
       {has('expenses') && (
         <>

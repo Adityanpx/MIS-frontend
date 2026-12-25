@@ -21,6 +21,7 @@ import { StatutoryComplianceAcross } from './statutory-compliance';
 import { BillingSummarySection } from '../om-billing/billing-summary';
 import { useOmSummary } from '../om-billing/hooks';
 import { GroupHead } from './cards';
+import { MaintenanceSections } from '../maintenance/maintenance-sections';
 
 function greeting(): string {
   const h = Number(
@@ -251,7 +252,21 @@ export function OverviewView() {
         </Card>
       ) : (
         <div className={cn('transition-opacity duration-300', a.isPlaceholderData && 'opacity-60')}>
-          <PortfolioSections f={f} plants={selected} from={period.from} to={period.to} dates={period.dates} />
+          <PortfolioSections
+            f={f}
+            plants={selected}
+            from={period.from}
+            to={period.to}
+            dates={period.dates}
+            maintenance={
+              <MaintenanceSections
+                period={f.period}
+                plantIds={selected.map((p) => p.plantId)}
+                showBreakdown={f.sections.includes('breakdown')}
+                showPreventive={f.sections.includes('preventive')}
+              />
+            }
+          />
 
           {f.sections.includes('statutory') && (
             <>

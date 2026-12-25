@@ -16,6 +16,7 @@ import { parseFilters, resolvePeriod } from './analytics';
 import { Big, ClickCard, grid, GroupHead, StatBox, StatCardView, Subtitle } from './cards';
 import { PlantDetailModal } from './plant-detail-modal';
 import { StatutoryComplianceSection } from './statutory-compliance';
+import { MaintenanceSections } from '../maintenance/maintenance-sections';
 import { BillingSummarySection } from '../om-billing/billing-summary';
 import { useOmSummary } from '../om-billing/hooks';
 import {
@@ -112,6 +113,16 @@ export function UserOverviewView() {
   );
   const first = profile?.user.name.split(' ')[0] ?? '';
 
+  // Maintenance has its own records, so it shows even for a period with no logsheet figures.
+  const maintenance = data?.plant && (
+    <MaintenanceSections
+      period={f.period}
+      plantIds={[data.plant.plantId]}
+      showBreakdown={show('breakdown')}
+      showPreventive={show('preventive')}
+    />
+  );
+
   // The day-by-day detail popup for the clicked card.
   const [detail, setDetail] = useState<DailyReq | null>(null);
   const open = (kind: DailyReq['kind'], code: string) =>
@@ -151,13 +162,16 @@ export function UserOverviewView() {
           />
         </Card>
       ) : !g ? (
-        <Card className="mt-6">
-          <EmptyState
-            icon={<Factory />}
-            title="Nothing to show"
-            description="No data for this plant and period. Change the reporting period and try again."
-          />
-        </Card>
+        <>
+          <Card className="mt-6">
+            <EmptyState
+              icon={<Factory />}
+              title="Nothing to show"
+              description="No data for this plant and period. Change the reporting period and try again."
+            />
+          </Card>
+          {maintenance}
+        </>
       ) : (
         <div className={cn('transition-opacity duration-300', q.isPlaceholderData && 'opacity-60')}>
           {show('key') && g.key.length > 0 && (
@@ -232,6 +246,8 @@ export function UserOverviewView() {
               </div>
             </>
           )}
+
+          {maintenance}
 
           {show('expenses') && g.expenses && (
             <>
