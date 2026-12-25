@@ -17,7 +17,6 @@ import {
   UserRound,
   Users,
   Wallet,
-  Wrench,
 } from 'lucide-react';
 import type { CommandItem, NavLink, NavSection } from '@/components/shell/types';
 import type { ClientProfile, PlantAccess } from '@/lib/auth/types';
@@ -76,8 +75,6 @@ export function plantLinks(plant: PlantAccess): NavLink[] {
     links.push({ label: 'Corrections', href: `${base}/corrections`, icon: FilePenLine });
   if (can(role, 'settings.view'))
     links.push({ label: 'Plant settings', href: `${base}/settings`, icon: SlidersHorizontal });
-  // Maintenance link (always visible; the page itself handles access)
-  links.push({ label: 'Maintenance', href: `${base}/maintenance`, icon: Wrench });
   return links;
 }
 

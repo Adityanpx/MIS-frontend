@@ -53,7 +53,7 @@ export function issueHref(i: PortfolioIssue, date: string, isClientAdmin: boolea
     case 'logsheet':
       return isClientAdmin ? `${base}/logsheet/${date}` : `${base}/dashboard/${date}`;
     case 'maintenance':
-      return `${base}/maintenance`;
+      return '/'; // maintenance lives inside the Overview
     case 'account':
       return isClientAdmin ? '/billing' : null;
     case 'data':
