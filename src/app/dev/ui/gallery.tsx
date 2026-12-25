@@ -119,7 +119,7 @@ export function Gallery() {
           </StaggerItem>
           <StaggerItem>
             <StatCard
-              title="EB power (kWh)"
+              title="Grid Power (kWh)"
               icon={<Zap />}
               value={34120}
               delta={{ value: -3.1, invert: true }}
@@ -187,7 +187,7 @@ export function Gallery() {
                 />
                 <SplitBars
                   items={[
-                    { label: 'EB grid', value: 34120, tone: 'blue', icon: <Zap /> },
+                    { label: 'Grid Power', value: 34120, tone: 'blue', icon: <Zap /> },
                     { label: 'Biogas engine', value: 12880, tone: 'green', icon: <Fuel /> },
                     { label: 'DG set', value: 2140, tone: 'orange', icon: <Factory /> },
                   ]}
