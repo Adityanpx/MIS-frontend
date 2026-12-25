@@ -416,8 +416,9 @@ function StatTile({ label, value, sub }: { label: string; value: ReactNode; sub?
 function CriticalityChip({ criticality }: { criticality: BreakdownSummary['criticality'] }) {
   const tones: Record<string, string> = {
     critical: 'bg-danger-50 text-danger-600',
-    major: 'bg-warning-50 text-warning-700',
-    minor: 'bg-muted-bg text-ink-600',
+    high: 'bg-warning-50 text-warning-700',
+    medium: 'bg-brand-50 text-brand-600',
+    low: 'bg-muted-bg text-ink-600',
   };
   return (
     <span className={cn('rounded-md px-2 py-0.5 text-[11px] font-medium capitalize', tones[criticality])}>
@@ -426,7 +427,7 @@ function CriticalityChip({ criticality }: { criticality: BreakdownSummary['criti
   );
 }
 
-function BreakdownTable({ rows, title, plantId }: { rows: BreakdownSummary[]; title: string; plantId: string }) {
+function BreakdownTable({ rows, title }: { rows: BreakdownSummary[]; title: string }) {
   if (rows.length === 0) return null;
   const today = new Date().toISOString().slice(0, 10);
   return (
@@ -451,12 +452,12 @@ function BreakdownTable({ rows, title, plantId }: { rows: BreakdownSummary[]; ti
               0,
               Math.round((new Date(today).getTime() - new Date(startDate).getTime()) / 86_400_000),
             );
-            const overdue = b.expectedRestoreOn && b.expectedRestoreOn < today && b.status !== 'restored';
+            const overdue = b.expectedRestoreOn && b.expectedRestoreOn < today && b.status !== 'completed' && b.status !== 'closed';
             return (
               <tr key={b.id} className="group">
                 <td className={cn(td, stickyCol, 'group-hover:bg-canvas')}>
                   <Link
-                    href={`/plants/${plantId}/maintenance/breakdowns/${b.id}`}
+                    href="/"
                     className="text-brand-500 font-medium hover:underline"
                   >
                     {b.equipmentName}
@@ -469,7 +470,7 @@ function BreakdownTable({ rows, title, plantId }: { rows: BreakdownSummary[]; ti
                 <td className={cn(td, 'text-ink-700')}>{fmtDate(startDate)}</td>
                 <td className={cn(td, 'tabular text-ink-700')}>{age}d</td>
                 <td className={cn(td, 'text-ink-700 max-w-[200px] truncate')}>{b.fault}</td>
-                <td className={cn(td, 'text-ink-700 capitalize')}>{b.impact.replace('_', ' ')}</td>
+                <td className={cn(td, 'text-ink-700 capitalize')}>{b.impact.replaceAll('_', ' ')}</td>
                 <td className={td}>
                   <StatusBadge status={b.status} size="sm" />
                 </td>
@@ -486,7 +487,7 @@ function BreakdownTable({ rows, title, plantId }: { rows: BreakdownSummary[]; ti
   );
 }
 
-export function MaintenanceTabSection({ data, plantId }: { data: MaintenanceTabPayload; plantId: string }) {
+export function MaintenanceTabSection({ data }: { data: MaintenanceTabPayload }) {
   const s = data.summary;
   const m = data.metrics;
 
@@ -556,12 +557,12 @@ export function MaintenanceTabSection({ data, plantId }: { data: MaintenanceTabP
 
       {/* Open breakdowns */}
       {data.openBreakdowns.length > 0 && (
-        <BreakdownTable rows={data.openBreakdowns} title="Open breakdowns on this date" plantId={plantId} />
+        <BreakdownTable rows={data.openBreakdowns} title="Open breakdowns on this date" />
       )}
 
       {/* Restored today */}
       {data.restoredToday.length > 0 && (
-        <BreakdownTable rows={data.restoredToday} title="Restored on this date" plantId={plantId} />
+        <BreakdownTable rows={data.restoredToday} title="Restored on this date" />
       )}
 
       {/* Top by downtime */}

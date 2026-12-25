@@ -345,7 +345,7 @@ function V11DashboardTabs({ data, plantId }: { data: DashboardData; plantId: str
         </div>
       )}
 
-      {tab === 'maintenance' && tabs.maintenance && <MaintenanceTabSection data={tabs.maintenance} plantId={plantId} />}
+      {tab === 'maintenance' && tabs.maintenance && <MaintenanceTabSection data={tabs.maintenance} />}
     </div>
   );
 }

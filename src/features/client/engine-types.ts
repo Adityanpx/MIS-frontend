@@ -17,9 +17,9 @@ export type StandardKind = 'bidding' | 'actual';
 export type StandardsShown = 'bidding' | 'actual' | 'both';
 export type ResultMode = 'pct' | 'qty' | 'both' | 'none';
 export type MonitoringTab = 'key' | 'chemicals' | 'compliance' | 'administrative' | 'maintenance';
-export type BreakdownStatus = 'open' | 'in_progress' | 'awaiting_spares' | 'restored' | 'cancelled';
-export type Criticality = 'critical' | 'major' | 'minor';
-export type Impact = 'none' | 'reduced_capacity' | 'bypass' | 'plant_stopped';
+export type BreakdownStatus = 'reported' | 'diagnosing' | 'awaiting_parts' | 'repairing' | 'monitoring' | 'completed' | 'closed';
+export type Criticality = 'critical' | 'high' | 'medium' | 'low';
+export type Impact = 'none' | 'partial_capacity' | 'temporary_interruption' | 'full_shutdown';
 export type CauseCategory = 'mechanical' | 'electrical' | 'instrumentation' | 'civil' | 'operational' | 'other';
 
 // ---------------------------------------------------------------------------
