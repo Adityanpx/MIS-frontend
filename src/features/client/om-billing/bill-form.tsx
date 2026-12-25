@@ -30,10 +30,12 @@ function addDaysIso(iso: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Last day of the month of an ISO date. */
-function monthEndIso(iso: string): string {
-  const [y, m] = iso.split('-').map(Number) as [number, number];
-  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+/** Last day of the one month that starts on `from`: 1 Jan → 31 Jan, 3 Jan → 2 Feb, 31 Jan → 28 Feb. Same rule as the API. */
+function oneMonthEnd(from: string): string {
+  const [y, m, d] = from.split('-').map(Number) as [number, number, number];
+  const nextMonthDays = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const end = d > nextMonthDays ? Date.UTC(y, m, nextMonthDays) : Date.UTC(y, m, d - 1);
+  return new Date(end).toISOString().slice(0, 10);
 }
 
 const ReadOnly = ({ value, className }: { value: string; className?: string }) => (
@@ -113,23 +115,19 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
   const dueDate = submissionDate && daysOk ? addDaysIso(submissionDate, Number(dueDays)) : null;
 
   const today = todayIST();
-  /** The last day "Work Done Period Up To" can take: the end of the From month, but never after today. */
-  const lastServiceDay = (from: string) => {
-    const end = monthEndIso(from);
-    return end < today ? end : today;
-  };
+  // the latest start whose full month has already ended
+  let lastStart = today;
+  while (oneMonthEnd(lastStart) > today) lastStart = addDaysIso(lastStart, -1);
 
   function pickServiceFrom(d: string | null) {
     setServiceFrom(d);
-    // the period stays inside one month: default "Up To" to the month end
-    if (d && (!serviceTo || serviceTo < d || serviceTo.slice(0, 7) !== d.slice(0, 7))) setServiceTo(lastServiceDay(d));
+    // the period is exactly one month, so "Up To" follows "From"
+    setServiceTo(d ? oneMonthEnd(d) : null);
   }
 
   async function save() {
     if (!plantId) return setError('Select a plant.');
     if (!serviceFrom || !serviceTo) return setError('Enter the service period (from and to).');
-    if (serviceTo < serviceFrom) return setError('Service To must not be before Service From.');
-    if (serviceTo.slice(0, 7) !== serviceFrom.slice(0, 7)) return setError('The work done period must be within one month.');
     if (serviceTo > today) return setError('The work done period cannot be after today.');
     if (!submissionDate) return setError('Enter the submission date.');
     if (submissionDate > today) return setError('The bill submission date cannot be after today.');
@@ -192,16 +190,10 @@ export function BillForm({ editing, onSuccess, onCancel, createMutation, patchMu
             <DateField size="sm" value={submissionDate} onChange={setSubmissionDate} max={today} />
           </Field>
           <Field label="Work Done Period From" required className="lg:col-span-4">
-            <DateField size="sm" value={serviceFrom} onChange={pickServiceFrom} max={today} />
+            <DateField size="sm" value={serviceFrom} onChange={pickServiceFrom} max={lastStart} />
           </Field>
           <Field label="Work Done Period Up To" required className="lg:col-span-4">
-            <DateField
-              size="sm"
-              value={serviceTo}
-              onChange={setServiceTo}
-              min={serviceFrom}
-              max={serviceFrom ? lastServiceDay(serviceFrom) : today}
-            />
+            <ReadOnly value={serviceTo ? billDate(serviceTo) : 'One month from the From date'} />
           </Field>
 
           <Field label="Payment Due (days after submission)" required className="lg:col-span-3 lg:col-start-1">
