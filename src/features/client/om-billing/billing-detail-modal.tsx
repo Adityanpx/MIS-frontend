@@ -40,7 +40,7 @@ export type DetailMode =
   | null;
 
 export const BUCKET_LABELS: Record<AgingBucket, string> = {
-  due: 'Total Due Payment Value',
+  due: 'Outstanding Payment',
   notDue: 'Total Not Due Payments Value',
   notSubmitted: 'Total Bill Not Submitted Value',
   overdue_0_90: 'Overdue Value 0 to 90 Days',

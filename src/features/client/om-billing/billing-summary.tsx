@@ -29,7 +29,7 @@ interface AgingCard {
 }
 
 const TOP: AgingCard[] = [
-  { key: 'due', label: 'Total Due Payment Value', tone: 'blue' },
+  { key: 'due', label: 'Outstanding Payment', tone: 'blue' },
   { key: 'notDue', label: 'Total Not Due Payments Value', tone: 'blue' },
   { key: 'notSubmitted', label: 'Total Bill Not Submitted Value', tone: 'blue' },
 ];
@@ -42,7 +42,7 @@ const OVERDUE: AgingCard[] = [
   { key: 'overdue_beyond_365', label: 'Overdue Value beyond 365 Days', tone: 'yellow' },
 ];
 
-function AgingBlock({ label, tone, value, onOpen }: { label: string; tone: AgingCard['tone']; value: number; onOpen: () => void }) {
+function AgingBlock({ label, tone, value, onOpen }: { label: string; tone: keyof typeof TONE; value: number; onOpen: () => void }) {
   return (
     <Card
       className={cn(
@@ -217,8 +217,16 @@ export function BillingSummarySection({
         </Button>
       </div>
 
-      {/* aging: 3 blocks, then 5 overdue buckets */}
-      <Stagger className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      {/* balance + 3 aging blocks, then 5 overdue buckets */}
+      <Stagger className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StaggerItem>
+          <AgingBlock
+            label="Balance Amount Without Refundable"
+            tone="blue"
+            value={utd.balanceBeforeRefundable}
+            onOpen={() => setMode({ kind: 'recon', recon: 'before', amount: utd.balanceBeforeRefundable })}
+          />
+        </StaggerItem>
         {TOP.map((b) => (
           <StaggerItem key={b.key}>
             <AgingBlock
