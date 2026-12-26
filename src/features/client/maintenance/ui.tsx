@@ -4,8 +4,28 @@ import type { ReactNode } from 'react';
 import { inputClass } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
-export function Table({ head, children, empty, minWidth = 760 }: { head: string[]; children: ReactNode[]; empty: string; minWidth?: number }) {
+const BLOCK_CELL = '[&>tr>td]:border-y [&>tr>td]:border-[#c9dce6] [&>tr>td]:bg-[#f1f5f8] [&>tr>td]:px-3 [&>tr>td]:py-3 [&>tr>td]:align-middle [&>tr>td]:font-semibold [&>tr>td]:text-[#17465a] '
+  + '[&>tr>td:first-child]:rounded-l-[14px] [&>tr>td:first-child]:border-l [&>tr>td:last-child]:rounded-r-[14px] [&>tr>td:last-child]:border-r';
+const BLOCK_HEAD = '[&_th]:border-y [&_th]:border-[#c6d9e5] [&_th]:bg-[#dfeaf2] [&_th:first-child]:rounded-l-[10px] [&_th:first-child]:border-l [&_th:last-child]:rounded-r-[10px] [&_th:last-child]:border-r';
+
+export function Table({ head, children, empty, minWidth = 760, blocks }: {
+  head: string[]; children: ReactNode[]; empty: string; minWidth?: number;
+  /** Record blocks instead of a ruled table, for the breakdown lists. */
+  blocks?: boolean;
+}) {
   if (children.length === 0) return <p className="border-line text-ink-500 rounded-xl border border-dashed p-4 text-[13px]">{empty}</p>;
+  if (blocks) {
+    return (
+      <div className="overflow-x-auto">
+        <table className="w-full border-separate border-spacing-x-0 border-spacing-y-2 text-left text-[13px]" style={{ minWidth }}>
+          <thead className={cn('text-[11px] font-bold text-[#24536c]', BLOCK_HEAD)}>
+            <tr>{head.map((h, i) => <th key={i} className="px-3 py-2.5 whitespace-nowrap">{h}</th>)}</tr>
+          </thead>
+          <tbody className={BLOCK_CELL}>{children}</tbody>
+        </table>
+      </div>
+    );
+  }
   return (
     <div className="border-line overflow-x-auto rounded-xl border">
       <table className="w-full text-left text-[13px]" style={{ minWidth }}>
@@ -35,13 +55,30 @@ export function Small({ onClick, children, type = 'button', disabled }: { onClic
   );
 }
 
-export function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+const TONES = {
+  plain: ['border-line bg-canvas/40', 'text-ink-900'],
+  blue: ['border-[#c5dbee] bg-[#edf5fc]', 'text-[#245cff]'],
+  teal: ['border-[#b8d8dc] bg-[#edf7f6]', 'text-[#08727a]'],
+} as const;
+
+export function Section({ title, hint, children, tone = 'plain' }: { title: string; hint?: string; children: ReactNode; tone?: keyof typeof TONES }) {
+  const [box, heading] = TONES[tone];
   return (
-    <section className="border-line bg-canvas/40 rounded-2xl border p-4">
-      <h3 className="text-ink-900 text-[15px] font-bold">{title}</h3>
+    <section className={cn('rounded-2xl border p-4', box)}>
+      <h3 className={cn('text-[15px] font-bold', heading)}>{title}</h3>
       {hint && <p className="text-ink-500 mb-3 text-xs">{hint}</p>}
       {children}
     </section>
+  );
+}
+
+/** Which plant and incident a popup is about. */
+export function Tag({ children, quiet }: { children: ReactNode; quiet?: boolean }) {
+  return (
+    <span className={cn('inline-flex rounded-full border px-3 py-1 text-[13px] font-bold',
+      quiet ? 'border-[#c8dce9] bg-[#e9f2f8] text-[#254d66]' : 'border-[#b9ded8] bg-[#e3f2f0] text-[#086e70]')}>
+      {children}
+    </span>
   );
 }
 
