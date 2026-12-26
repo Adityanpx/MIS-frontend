@@ -1,14 +1,14 @@
 'use client';
 
-import { Download, Factory, FileDown, Printer } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { toast } from 'sonner';
+import { Factory } from 'lucide-react';
+import { useMemo } from 'react';
+import { ExportActions } from '@/components/export/export-actions';
 import { PageHeader } from '@/components/shell/page-header';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { clientApi, errorMessage } from '@/lib/api';
+import type { ExportDoc } from '@/lib/export/table-export';
 import { fmtDate, fmtNum } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { typeShort, useQueryState } from '../company-filter';
@@ -88,8 +88,6 @@ function Sheet({ t }: { t: DetailTable }) {
   );
 }
 
-const csvCell = (v: unknown) => `"${String(v ?? '').replaceAll('"', '""')}"`;
-
 /** A card's report: the daily tables of every plant in the selection, or of the one plant clicked. */
 export function OverviewDetailView() {
   const { get } = useQueryState();
@@ -120,7 +118,6 @@ export function OverviewDetailView() {
     plants: ids,
   };
   const q = useDaily({ ...request, enabled: !!o && (ids === undefined || ids.length > 0) });
-  const [busy, setBusy] = useState(false);
   const plants = (q.data?.plants ?? []).filter((p) => p.tables.length > 0);
   const one = plantId ? plants[0] : undefined;
   const chemName = chem ? plants.flatMap((p) => p.tables).find((t) => t.key === `chemical:${chem}`)?.title : undefined;
@@ -131,35 +128,27 @@ export function OverviewDetailView() {
         ? `${chemName.replace(/ \(.*\)$/, '')} consumption by plant`
         : (TITLE[kind] ?? 'Report');
 
-  const download = () => {
-    const out: string[] = [];
-    for (const p of plants)
-      for (const t of p.tables) {
-        out.push([csvCell('Plant'), csvCell('Table'), ...t.columns.map((c) => csvCell(c.header))].join(','));
-        for (const r of [...t.rows, ...t.footer])
-          out.push([csvCell(p.name), csvCell(t.title), ...t.columns.map((c) => csvCell(r[c.key]))].join(','));
-        out.push('');
-      }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([out.join('\r\n')], { type: 'text/csv' }));
-    a.download = `${kind}-${period.from}-${period.to}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
+  /** Every plant's tables as records (Excel / Print). */
+  const exportDoc = (): ExportDoc => ({
+    title,
+    subtitle: `${period.name} · ${period.dates}`,
+    sections: plants.flatMap((p) =>
+      p.tables.map((t) => ({
+        heading: `${p.name} · ${t.title}`,
+        head: t.columns.map((c) => c.header),
+        rows: [...t.rows, ...t.footer].map((r) => t.columns.map((c) => r[c.key])),
+      })),
+    ),
+  });
 
-  const downloadPdf = async () => {
-    setBusy(true);
-    try {
-      await clientApi.download('/overview/analytics/daily', {
+  /** The server's PDF of the same report, shown in the preview before it is saved. */
+  const fetchPdf = async () =>
+    (
+      await clientApi.fetchFile('/overview/analytics/daily', {
         query: { ...dailyQueryOf(request), format: 'pdf', title },
         fallbackName: `${kind}-${period.from}-${period.to}.pdf`,
-      });
-    } catch (e) {
-      toast.error(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+      })
+    ).blob;
 
   return (
     <>
@@ -169,18 +158,15 @@ export function OverviewDetailView() {
         crumbs={[{ label: 'Overview', href: '/' }, { label: title }]}
         actions={
           <>
-            <Button variant="secondary" className="no-print" disabled={!plants.length} onClick={download}>
-              <Download />
-              Download CSV
-            </Button>
-            <Button variant="secondary" className="no-print" disabled={!plants.length} onClick={() => window.print()}>
-              <Printer />
-              Print
-            </Button>
-            <Button className="no-print" disabled={!plants.length} loading={busy} onClick={() => void downloadPdf()}>
-              <FileDown />
-              Download PDF
-            </Button>
+            <ExportActions
+              className="no-print"
+              fileName={`${kind}-${period.from}-${period.to}`}
+              title={title}
+              disabled={!plants.length}
+              doc={exportDoc}
+              pdf={fetchPdf}
+              print={() => window.print()}
+            />
           </>
         }
       />

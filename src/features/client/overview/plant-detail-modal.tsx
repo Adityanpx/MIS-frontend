@@ -1,10 +1,12 @@
 'use client';
 
-import { Download, FileDown, Factory } from 'lucide-react';
+import { Factory } from 'lucide-react';
+import { ExportActions } from '@/components/export/export-actions';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/dialog';
 import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
+import { safeFileName, type ExportSection } from '@/lib/export/table-export';
 import { fmtDate, fmtNum } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -22,19 +24,17 @@ const footText = (f: PlantDailyFoot, decimals: number) =>
       ? '—'
       : `${fmtNum(f.value, decimals)}${f.unit ? ` (${f.unit})` : ''}`;
 
-function downloadCsv(d: PlantDaily) {
-  const q = (v: unknown) => `"${String(v ?? '').replaceAll('"', '""')}"`;
-  const out: string[] = [];
-  out.push([q('Date'), ...d.columns.map((c) => q(c.header))].join(','));
-  for (const r of d.rows)
-    out.push([q(fmtDate(String(r.date))), ...d.columns.map((c) => q(cell(r[c.key], c.decimals)))].join(','));
-  out.push('');
-  for (const f of d.footer) out.push([q(f.label), q(footText(f, d.columns[0]?.decimals ?? 0))].join(','));
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([out.join('\r\n')], { type: 'text/csv' }));
-  a.download = `${d.title}.csv`;
-  a.click();
-  URL.revokeObjectURL(a.href);
+/** The day-by-day table and its footer as records, for the Excel / PDF / Print buttons. */
+function dailySection(d: PlantDaily, heading?: string): ExportSection {
+  const footDecimals = d.columns[0]?.decimals ?? 0;
+  return {
+    heading,
+    head: ['Date', ...d.columns.map((c) => c.header)],
+    rows: [
+      ...d.rows.map((r) => [fmtDate(String(r.date)), ...d.columns.map((c) => cell(r[c.key], c.decimals))]),
+      ...d.footer.map((f) => [f.label, footText(f, footDecimals)]),
+    ],
+  };
 }
 
 function DailyTable({ d }: { d: PlantDaily }) {
@@ -137,14 +137,17 @@ export function DetailModal({
           </Button>
           {d && d.rows.length > 0 && (
             <>
-              <Button variant="secondary" onClick={() => downloadCsv(d)}>
-                <Download />
-                Export Excel
-              </Button>
-              <Button onClick={() => window.print()}>
-                <FileDown />
-                Export PDF
-              </Button>
+              <ExportActions
+                fileName={safeFileName(d.title)}
+                title={d.title}
+                doc={() => ({
+                  title: d.title,
+                  subtitle: `Selected period · ${d.dataDays} record${d.dataDays === 1 ? '' : 's'}`,
+                  sections: multiPlant
+                    ? plantSections.map((s) => dailySection(s.detail, `${s.name} · ${typeShort(s.type)}`))
+                    : [dailySection(d)],
+                })}
+              />
             </>
           )}
         </>
