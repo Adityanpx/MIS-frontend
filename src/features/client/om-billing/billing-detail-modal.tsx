@@ -2,10 +2,12 @@
 
 import { ChevronLeft, ChevronRight, Factory } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
+import { ExportActions } from '@/components/export/export-actions';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/dialog';
 import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
+import { sectionsFromDom, type ExportDoc } from '@/lib/export/table-export';
 import { fmtNum } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { BillForm } from './bill-form';
@@ -575,8 +577,6 @@ function EntryForm({ mode, onDone }: { mode: Extract<DetailMode, { kind: 'bill' 
 
 /* ------------------------------------------------------------------ popup shell */
 
-const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-
 export function BillingDetailModal({
   mode,
   onMode,
@@ -629,19 +629,8 @@ export function BillingDetailModal({
     subtitle = 'Consolidated account receipt · not allocated bill by bill';
   }
 
-  /** Excel opens an HTML table saved as .xls: the popup's tables, minus the Edit buttons. */
-  const exportExcel = () => {
-    const root = body.current;
-    if (!root) return;
-    const copy = root.cloneNode(true) as HTMLElement;
-    copy.querySelectorAll('[data-no-export]').forEach((el) => el.remove());
-    const html = `<html><head><meta charset="utf-8"><style>table{border-collapse:collapse}th,td{border:1px solid #999;padding:4px 8px;text-align:left}h3{margin:16px 0 6px}</style></head><body><h2>${esc(title)}</h2><p>${esc(subtitle)}</p>${copy.innerHTML}</body></html>`;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿', html], { type: 'application/vnd.ms-excel' }));
-    a.download = `${fileName}.xls`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
+  /** The popup's tables (minus the Edit buttons) as records, for the Excel / PDF / Print buttons. */
+  const exportDoc = (): ExportDoc => ({ title, subtitle, sections: body.current ? sectionsFromDom(body.current) : [] });
 
   return (
     <Modal
@@ -654,12 +643,7 @@ export function BillingDetailModal({
         <>
           {!isForm && (
             <>
-              <Button variant="secondary" disabled={!data} onClick={exportExcel}>
-                Export Excel
-              </Button>
-              <Button variant="secondary" disabled={!data} onClick={() => window.print()}>
-                Export PDF
-              </Button>
+              <ExportActions fileName={fileName} title={title} disabled={!data} doc={exportDoc} />
             </>
           )}
           <Button variant="secondary" onClick={() => onMode(null)}>
