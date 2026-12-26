@@ -1,15 +1,14 @@
 'use client';
 
 import { useQueries } from '@tanstack/react-query';
-import { Download, FileDown, FileSpreadsheet, Printer, Table2 } from 'lucide-react';
-import { useState } from 'react';
-import { toast } from 'sonner';
+import { Table2 } from 'lucide-react';
+import { ExportActions } from '@/components/export/export-actions';
 import { PageHeader } from '@/components/shell/page-header';
-import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { clientApi, errorMessage } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
+import type { ExportDoc } from '@/lib/export/table-export';
 import { fmtDate, fmtNum } from '@/lib/format';
 import { qk } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
@@ -123,14 +122,11 @@ function Sheet({ table }: { table: ReportTable }) {
   );
 }
 
-const csvCell = (v: unknown) => `"${String(v ?? '').replaceAll('"', '""')}"`;
-
 /** /mis/detail — the day-by-day values behind one figure of the MIS report, and nothing else. */
 export function MisDrillView() {
   const signedIn = useClientAuth().status === 'authenticated';
   const sel = usePlantSelection({ allowAll: true });
   const { get, sp } = useQueryState();
-  const [busy, setBusy] = useState<'xlsx' | 'pdf' | null>(null);
 
   const kind = get('kind');
   const query = {
@@ -168,31 +164,22 @@ export function MisDrillView() {
   const back = new URLSearchParams(sp.toString());
   for (const k of DRILL_PARAMS) back.delete(k);
 
-  const download = async (format: 'xlsx' | 'pdf') => {
-    setBusy(format);
-    try {
-      await clientApi.download(`/plants/${sel.plant}/reports/drill`, {
-        query: { ...query, format },
-        fallbackName: `${name}.${format}`,
-      });
-    } catch (e) {
-      toast.error(errorMessage(e));
-    } finally {
-      setBusy(null);
-    }
-  };
+  /** One plant: the server's Excel; the PDF is fetched for the preview before it is saved. */
+  const serverFile = (format: 'xlsx' | 'pdf') => ({
+    query: { ...query, format },
+    fallbackName: `${name}.${format}`,
+  });
+  const downloadXlsx = () => clientApi.download(`/plants/${sel.plant}/reports/drill`, serverFile('xlsx'));
+  const fetchPdf = async () => (await clientApi.fetchFile(`/plants/${sel.plant}/reports/drill`, serverFile('pdf'))).blob;
 
-  const downloadCsv = () => {
-    if (!table) return;
-    const lines = [table.columns.map((c) => csvCell(c.header)).join(',')];
-    for (const r of [...table.rows, ...(table.footer ?? [])] as Row[])
-      lines.push(table.columns.map((c) => csvCell(r[c.key])).join(','));
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv' }));
-    a.download = `${name} ${query.from} to ${query.to}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
+  /** All plants: the combined table on screen as records. */
+  const exportDoc = (): ExportDoc => ({
+    title: name,
+    subtitle: `${plantLabel} · ${dates}`,
+    sections: table
+      ? [{ head: table.columns.map((c) => c.header), rows: ([...table.rows, ...(table.footer ?? [])] as Row[]).map((r) => table.columns.map((c) => r[c.key])) }]
+      : [],
+  });
 
   return (
     <>
@@ -202,34 +189,16 @@ export function MisDrillView() {
         crumbs={[{ label: 'MIS report', href: `/mis?${back.toString()}` }, { label: name }]}
         actions={
           <>
-            <Button variant="secondary" className="no-print" disabled={!table} onClick={() => window.print()}>
-              <Printer /> Print
-            </Button>
-            {combined ? (
-              <Button className="no-print" disabled={!table} onClick={downloadCsv}>
-                <Download /> Download CSV
-              </Button>
-            ) : (
-              <>
-                <Button
-                  variant="secondary"
-                  className="no-print"
-                  disabled={!table}
-                  loading={busy === 'xlsx'}
-                  onClick={() => void download('xlsx')}
-                >
-                  <FileSpreadsheet /> Excel
-                </Button>
-                <Button
-                  className="no-print"
-                  disabled={!table}
-                  loading={busy === 'pdf'}
-                  onClick={() => void download('pdf')}
-                >
-                  <FileDown /> PDF
-                </Button>
-              </>
-            )}
+            <ExportActions
+              className="no-print"
+              fileName={`${name} ${query.from} to ${query.to}`}
+              title={name}
+              disabled={!table}
+              doc={exportDoc}
+              excel={combined ? undefined : downloadXlsx}
+              pdf={combined ? undefined : fetchPdf}
+              print={() => window.print()}
+            />
           </>
         }
       />

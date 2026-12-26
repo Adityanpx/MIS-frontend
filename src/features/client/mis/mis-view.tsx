@@ -3,21 +3,21 @@
 import { keepPreviousData, useQueries } from '@tanstack/react-query';
 import {
   Banknote,
-  Download,
   Factory,
   FlaskConical,
   Gauge,
   HardHat,
   Info,
   Package,
-  Printer,
   ShieldCheck,
   Table2,
   Users,
 } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { DateNav } from '@/components/date/date-nav';
 import { DateRangePicker } from '@/components/date/date-range-picker';
+import { ExportActions } from '@/components/export/export-actions';
 import { PageHeader } from '@/components/shell/page-header';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,13 +27,13 @@ import { Select } from '@/components/ui/select';
 import { clientApi, errorMessage } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
 import { addDays, endOfMonth, isValidISODate, todayIST } from '@/lib/dates';
+import { sectionsFromDom, type ExportDoc } from '@/lib/export/table-export';
 import { fmtDate, fmtDateTime, fmtMoney0 } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { qk } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 import { ALL, FilterField, PlantFilters, typeShort, usePlantSelection, useQueryState } from '../company-filter';
 import type { CashBlock as Cash, MisReport, OnePeriod, SafetyRow, SnapshotPeriod, StaffRow } from '../engine-types';
-import { usePlantPdf } from '../pdf';
 import { combineMis, type PlantMis } from './combine';
 import { DrillLink, type Drill } from './drill';
 import {
@@ -300,7 +300,7 @@ export function MisView() {
   }, [combined, single, settled, parts, label]);
 
   const onePlant = !combined ? sel.selected[0] : undefined;
-  const pdf = usePlantPdf(onePlant?.plantId ?? '');
+  const report = useRef<HTMLDivElement>(null);
   const canPdf = !!onePlant && (!!profile?.user.isClientAdmin || can(onePlant.role, 'pdf.generate'));
 
   const reportDate = m?.header.reportDate ?? qDate ?? addDays(today, -1);
@@ -396,6 +396,27 @@ export function MisView() {
       </Note>
     );
 
+  /** The tables on screen as records (Excel, and the PDF when there is no server PDF for this view). */
+  const misDoc = (): ExportDoc => ({
+    title: `MIS report · ${label || 'Plant'}`,
+    subtitle: `${dateText(coveredFrom, reportDate)} · ${selection} · ${KIND_NAME[kind]}`,
+    sections: report.current ? sectionsFromDom(report.current) : [],
+  });
+  /** One plant: the server's MIS PDF for exactly the filters picked, shown in the preview before it is saved. */
+  const fetchMisPdf = async () => {
+    const wait = window.setTimeout(() => toast.message('Preparing your PDF…', { id: 'pdf-wait', duration: 20_000 }), 2500);
+    try {
+      const { blob } = await clientApi.fetchFile(`/plants/${onePlant?.plantId ?? ''}/pdfs/file`, {
+        query: { date: reportDate, type: 'mis', period, kind, from: hasRange ? appliedFrom : undefined },
+        fallbackName: `mis-${reportDate}.pdf`,
+      });
+      return blob;
+    } finally {
+      window.clearTimeout(wait);
+      toast.dismiss('pdf-wait');
+    }
+  };
+
   const nothing = sel.plants.length === 0;
   const loadingFirst = !nothing && !m && !settled;
   const failedAll = !nothing && settled && !m;
@@ -421,23 +442,15 @@ export function MisView() {
                   No logsheet
                 </Badge>
               ))}
-            <Button variant="secondary" className="no-print" disabled={!m} onClick={() => window.print()}>
-              <Printer />
-              {combined ? 'Print / save PDF' : 'Print'}
-            </Button>
-            {!combined && canPdf && (
-              <Button
-                className="no-print"
-                loading={pdf.busy}
-                disabled={!m}
-                onClick={() =>
-                  void pdf.download(reportDate, 'mis', { period, kind, from: hasRange ? appliedFrom : null })
-                }
-              >
-                <Download />
-                Download PDF
-              </Button>
-            )}
+            <ExportActions
+              className="no-print"
+              fileName={`MIS-${label || 'report'}-${reportDate}`}
+              title={`MIS report · ${label || 'Plant'}`}
+              disabled={!m}
+              doc={misDoc}
+              pdf={!combined && canPdf ? fetchMisPdf : undefined}
+              print={() => window.print()}
+            />
           </>
         }
       />
@@ -544,7 +557,7 @@ export function MisView() {
       )}
 
       {m && (
-        <div className={cn('space-y-6 transition-opacity duration-300', placeholder && 'opacity-60')}>
+        <div ref={report} className={cn('space-y-6 transition-opacity duration-300', placeholder && 'opacity-60')}>
           <Block id="key" title="Key parameters" icon={<Gauge />}>
             <SimpleParamTable
               drill={drill}
@@ -584,7 +597,7 @@ export function MisView() {
             >
               {lab.inlet.length > 0 && (
                 <>
-                  <p className="text-ink-400 mb-2 text-[11px] font-medium tracking-wider uppercase">Inlet</p>
+                  <p data-export-heading className="text-ink-400 mb-2 text-[11px] font-medium tracking-wider uppercase">Inlet</p>
                   <LabTable
                     drill={drill}
                     rows={lab.inlet}
@@ -597,7 +610,7 @@ export function MisView() {
               )}
               {lab.outlet.length > 0 && (
                 <>
-                  <p className="text-ink-400 mt-6 mb-2 text-[11px] font-medium tracking-wider uppercase">Outlet</p>
+                  <p data-export-heading className="text-ink-400 mt-6 mb-2 text-[11px] font-medium tracking-wider uppercase">Outlet</p>
                   <LabTable
                     drill={drill}
                     rows={lab.outlet}
