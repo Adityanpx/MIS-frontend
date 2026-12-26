@@ -40,14 +40,14 @@ export type DetailMode =
   | null;
 
 export const BUCKET_LABELS: Record<AgingBucket, string> = {
-  due: 'Outstanding Payment',
-  notDue: 'Total Not Due Payments Value',
-  notSubmitted: 'Total Bill Not Submitted Value',
-  overdue_0_90: 'Overdue Value 0 to 90 Days',
-  overdue_91_180: 'Overdue Value 91 to 180 Days',
-  overdue_181_270: 'Overdue Value 181 to 270 Days',
-  overdue_271_365: 'Overdue Value 271 to 365 Days',
-  overdue_beyond_365: 'Overdue Value beyond 365 Days',
+  due: 'Due Outstanding Payment',
+  notDue: 'Not-Due Outstanding Payment',
+  notSubmitted: 'Bill Not Submitted Payment',
+  overdue_0_90: 'Overdue By 0 to 90 Days',
+  overdue_91_180: 'Overdue By 91 to 180 Days',
+  overdue_181_270: 'Overdue By 181 to 270 Days',
+  overdue_271_365: 'Overdue By 271 to 365 Days',
+  overdue_beyond_365: 'Overdue Beyond 365 Days',
 };
 
 /** Which bills (by days past the due date at the period end) belong to each block. */

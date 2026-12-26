@@ -272,16 +272,12 @@ export function OverviewView() {
           )}
 
           {f.sections.includes('billing') && (
-            <Section
-                title="Billing & Payment"
-                text="O&M contract billing summary, aging and balance tracking">
-              <BillingSummarySection
+                          <BillingSummarySection
                 summary={omSummary.data}
                 loading={omSummary.isLoading}
                 error={omSummary.isError}
                 query={omQuery}
               />
-            </Section>
           )}
         </div>
       )}

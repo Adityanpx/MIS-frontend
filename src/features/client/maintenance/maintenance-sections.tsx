@@ -141,9 +141,9 @@ export function MaintenanceSections({
           actions={
             <>
               {records && top('Add Breakdown', { kind: 'breakdown' }, true)}
-              {top('Status Update', { kind: 'status' })}
-              {top('Equipment History', { kind: 'history' })}
-              {top('Equipment Register', { kind: 'register' })}
+              {top('Status Update', { kind: 'status' }, true)}
+              {top('Equipment History', { kind: 'history' }, true)}
+              {top('Equipment Register', { kind: 'register' }, true)}
             </>
           }
         >

@@ -1,7 +1,7 @@
 'use client';
 
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CountUp } from '@/components/motion/count-up';
 import { FadeUp, Stagger, StaggerItem } from '@/components/motion/primitives';
 import { Badge } from '@/components/ui/badge';
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/misc';
 import { cn } from '@/lib/utils';
+import { Section } from '../overview/cards';
 import { BillingDetailModal, type AgingBucket, type DetailMode } from './billing-detail-modal';
 import { billDate, rupee } from './money';
 import type { ReconKey } from './recon-body';
@@ -29,17 +30,17 @@ interface AgingCard {
 }
 
 const TOP: AgingCard[] = [
-  { key: 'due', label: 'Outstanding Payment', tone: 'blue' },
-  { key: 'notDue', label: 'Total Not Due Payments Value', tone: 'blue' },
-  { key: 'notSubmitted', label: 'Total Bill Not Submitted Value', tone: 'blue' },
+  { key: 'due', label: 'Due Outstanding Payment', tone: 'blue' },
+  { key: 'notDue', label: 'Not-Due Outstanding Payment', tone: 'blue' },
+  { key: 'notSubmitted', label: 'Bill Not Submitted Payment', tone: 'blue' },
 ];
 
 const OVERDUE: AgingCard[] = [
-  { key: 'overdue_0_90', label: 'Overdue Value 0 to 90 Days', tone: 'yellow' },
-  { key: 'overdue_91_180', label: 'Overdue Value 91 to 180 Days', tone: 'yellow' },
-  { key: 'overdue_181_270', label: 'Overdue Value 181 to 270 Days', tone: 'yellow' },
-  { key: 'overdue_271_365', label: 'Overdue Value 271 to 365 Days', tone: 'yellow' },
-  { key: 'overdue_beyond_365', label: 'Overdue Value beyond 365 Days', tone: 'yellow' },
+  { key: 'overdue_0_90', label: 'Overdue By 0 to 90 Days', tone: 'yellow' },
+  { key: 'overdue_91_180', label: 'Overdue By 91 to 180 Days', tone: 'yellow' },
+  { key: 'overdue_181_270', label: 'Overdue By 181 to 270 Days', tone: 'yellow' },
+  { key: 'overdue_271_365', label: 'Overdue By 271 to 365 Days', tone: 'yellow' },
+  { key: 'overdue_beyond_365', label: 'Overdue Beyond 365 Days', tone: 'yellow' },
 ];
 
 function AgingBlock({ label, tone, value, onOpen }: { label: string; tone: keyof typeof TONE; value: number; onOpen: () => void }) {
@@ -183,21 +184,36 @@ export function BillingSummarySection({
   const [mode, setMode] = useState<DetailMode>(null);
 
   const modal = <BillingDetailModal mode={mode} onMode={setMode} query={query ?? {}} />;
+  const section = (children: ReactNode) => (
+    <Section
+      title="Billing & Payment"
+      text="O&M contract billing summary, aging and balance tracking"
+      actions={
+        !loading && (
+          <>
+            <Button size="sm" onClick={() => setMode({ kind: 'bill', bill: null })}>
+              <Plus /> New Bill
+            </Button>
+            {summary && (
+              <Button size="sm" onClick={() => setMode({ kind: 'payment', payment: null })}>
+                <Plus /> Payment Entry
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
+      {children}
+      {modal}
+    </Section>
+  );
 
-  if (loading) return <SummarySkeleton />;
+  if (loading) return section(<SummarySkeleton />);
   if (!summary) {
-    return (
-      <Card className="py-10 text-center">
-        <p className="text-ink-400 text-sm">
-          {error ? 'Could not load billing data.' : 'No billing data yet. Create a bill to get started.'}
-        </p>
-        <div className="mt-4 flex justify-center">
-          <Button size="sm" onClick={() => setMode({ kind: 'bill', bill: null })}>
-            <Plus /> New Bill
-          </Button>
-        </div>
-        {modal}
-      </Card>
+    return section(
+      <p className="text-ink-400 py-6 text-center text-sm">
+        {error ? 'Could not load billing data.' : 'No billing data yet. Create a bill to get started.'}
+      </p>,
     );
   }
 
@@ -206,22 +222,13 @@ export function BillingSummarySection({
   const gstAmount = `GST Amount · ${gst}`;
   const end = billDate(summary.asOf);
 
-  return (
+  return section(
     <div className="space-y-4">
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="secondary" size="sm" onClick={() => setMode({ kind: 'bill', bill: null })}>
-          <Plus /> New Bill
-        </Button>
-        <Button variant="secondary" size="sm" onClick={() => setMode({ kind: 'payment', payment: null })}>
-          <Plus /> Payment Entry
-        </Button>
-      </div>
-
       {/* balance + 3 aging blocks, then 5 overdue buckets */}
       <Stagger className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StaggerItem>
           <AgingBlock
-            label="Balance Amount Without Refundable"
+            label="Total Outstanding Payment"
             tone="blue"
             value={utd.balanceBeforeRefundable}
             onOpen={() => setMode({ kind: 'recon', recon: 'before', amount: utd.balanceBeforeRefundable })}
@@ -293,8 +300,6 @@ export function BillingSummarySection({
           />
         </div>
       </FadeUp>
-
-      {modal}
-    </div>
+    </div>,
   );
 }
