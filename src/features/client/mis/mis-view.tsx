@@ -14,7 +14,6 @@ import {
   Users,
 } from 'lucide-react';
 import { useMemo, useRef, type ReactNode } from 'react';
-import { toast } from 'sonner';
 import { DateNav } from '@/components/date/date-nav';
 import { DateRangePicker } from '@/components/date/date-range-picker';
 import { ExportActions } from '@/components/export/export-actions';
@@ -34,6 +33,7 @@ import { qk } from '@/lib/query/keys';
 import { cn } from '@/lib/utils';
 import { ALL, FilterField, PlantFilters, typeShort, usePlantSelection, useQueryState } from '../company-filter';
 import type { CashBlock as Cash, MisReport, OnePeriod, SafetyRow, SnapshotPeriod, StaffRow } from '../engine-types';
+import { fetchPlantPdf } from '../pdf';
 import { combineMis, type PlantMis } from './combine';
 import { DrillLink, type Drill } from './drill';
 import {
@@ -403,19 +403,8 @@ export function MisView() {
     sections: report.current ? sectionsFromDom(report.current) : [],
   });
   /** One plant: the server's MIS PDF for exactly the filters picked, shown in the preview before it is saved. */
-  const fetchMisPdf = async () => {
-    const wait = window.setTimeout(() => toast.message('Preparing your PDF…', { id: 'pdf-wait', duration: 20_000 }), 2500);
-    try {
-      const { blob } = await clientApi.fetchFile(`/plants/${onePlant?.plantId ?? ''}/pdfs/file`, {
-        query: { date: reportDate, type: 'mis', period, kind, from: hasRange ? appliedFrom : undefined },
-        fallbackName: `mis-${reportDate}.pdf`,
-      });
-      return blob;
-    } finally {
-      window.clearTimeout(wait);
-      toast.dismiss('pdf-wait');
-    }
-  };
+  const fetchMisPdf = () =>
+    fetchPlantPdf(onePlant?.plantId ?? '', reportDate, 'mis', { period, kind, from: hasRange ? appliedFrom : null });
 
   const nothing = sel.plants.length === 0;
   const loadingFirst = !nothing && !m && !settled;
