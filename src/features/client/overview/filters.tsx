@@ -9,7 +9,7 @@ import { Select } from '@/components/ui/select';
 import {
   lastDay,
   MONTH_NAMES,
-  periodParams,
+  PERIOD_KINDS, periodParams,
   SECTIONS,
   weeksIn,
   type OverviewFilters,
@@ -119,7 +119,15 @@ export function OverviewFilterBar({
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
-      <PeriodCard kind={p.kind} onKind={(kind) => upd({ kind })}>
+      <PeriodCard action={applyButton}>
+        <Select
+          size="sm"
+          className="w-[180px]"
+          aria-label="Reporting period"
+          value={p.kind}
+          onValueChange={(kind) => upd({ kind: kind as PeriodSel['kind'] })}
+          options={PERIOD_KINDS.map((k) => ({ value: k.value, label: k.label }))}
+        />
         {/* keyed by the period kind: its date controls slide in when the kind changes */}
         <motion.div
           key={p.kind}
@@ -186,8 +194,6 @@ export function OverviewFilterBar({
             ...plantChoices.map((x) => ({ value: x.plantId, label: x.name })),
           ]}
         />
-
-        {applyButton}
       </PeriodCard>
 
       <ModuleCard options={SECTIONS} selected={sections} onChange={setSections} onApply={submit} />

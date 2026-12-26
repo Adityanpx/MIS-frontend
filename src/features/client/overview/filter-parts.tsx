@@ -6,31 +6,19 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/misc';
-import { Segmented } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
-import { PERIOD_KINDS, type PeriodKind } from './analytics';
 
 const TITLE = 'text-brand-500 text-base font-bold tracking-tight';
 
-/** Period kind as tabs on the left; the matching date controls and Apply (children) on the right. */
-export function PeriodCard({
-  kind,
-  onKind,
-  children,
-}: {
-  kind: PeriodKind;
-  onKind: (kind: PeriodKind) => void;
-  children: ReactNode;
-}) {
+/** The period dropdowns (children) on the left; only Apply (action) on the right. */
+export function PeriodCard({ children, action }: { children: ReactNode; action: ReactNode }) {
   return (
     <Card padded={false} className="filter-bar no-print p-4">
       <h2 className={TITLE}>Reporting Period</h2>
       <p className="text-ink-500 mt-0.5 text-xs">Select the period to view the dashboard report</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <div className="max-w-full overflow-x-auto">
-          <Segmented items={PERIOD_KINDS} value={kind} onChange={onKind} />
-        </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-3">{children}</div>
+        {children}
+        <div className="ml-auto">{action}</div>
       </div>
     </Card>
   );

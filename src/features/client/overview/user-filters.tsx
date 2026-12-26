@@ -6,7 +6,7 @@ import { DateNav } from '@/components/date/date-nav';
 import { DateRangePicker } from '@/components/date/date-range-picker';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
-import { lastDay, MONTH_NAMES, periodParams, weeksIn, type PeriodSel } from './analytics';
+import { lastDay, MONTH_NAMES, PERIOD_KINDS, periodParams, weeksIn, type PeriodSel } from './analytics';
 import { ModuleCard, PeriodCard } from './filter-parts';
 import { groupsParam, USER_GROUPS, type PlantOverviewOption, type UserGroupId } from './plant-analytics';
 
@@ -92,7 +92,15 @@ export function UserOverviewFilterBar({
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
-      <PeriodCard kind={p.kind} onKind={(kind) => upd({ kind })}>
+      <PeriodCard action={applyButton}>
+        <Select
+          size="sm"
+          className="w-[180px]"
+          aria-label="Reporting period"
+          value={p.kind}
+          onValueChange={(kind) => upd({ kind: kind as PeriodSel['kind'] })}
+          options={PERIOD_KINDS.map((k) => ({ value: k.value, label: k.label }))}
+        />
         <motion.div
           key={p.kind}
           className="flex flex-wrap items-center gap-3"
@@ -148,8 +156,6 @@ export function UserOverviewFilterBar({
             />
           </>
         )}
-
-        {applyButton}
       </PeriodCard>
 
       <ModuleCard options={USER_GROUPS} selected={gs} onChange={setGs} onApply={submit} />
