@@ -47,6 +47,7 @@ export function maintenanceRange(p: PeriodSel): { from: string; to: string } {
 
 /* ------------------------------------------------------------------ breakdowns */
 
+export const isFullShutdown = (b: Breakdown) => b.impact === 'full_shutdown';
 export const isClosed = (b: Breakdown) => b.status === 'completed' || b.status === 'closed';
 export const costOf = (b: Breakdown) => b.partsCost + b.labourCost + b.otherCost;
 /** Downtime runs from failure start to restoration, or to now while still down. */
@@ -84,10 +85,10 @@ export function breakdownCards(rows: Breakdown[], actions: FollowUp[]): MetricCa
   const health = actions.map(healthOf);
   const count = (items: unknown[]) => n(items.length);
   return [
-    { key: 'incidents', title: 'Breakdown Incidents', value: count(rows), unit: 'Nos', subs: [
+    { key: 'incidents', title: 'Total Breakdowns Reported', value: count(rows), unit: 'Nos', subs: [
       ['Open', count(open), 'Nos'], ['Restored', count(restored), 'Nos'],
       ['Critical open', count(open.filter((r) => r.priority === 'critical')), 'Nos'],
-      ['Plants affected', n(new Set(rows.map((r) => r.plantId)).size), 'Nos']] },
+      ['Plants affected', n(new Set(rows.filter(isFullShutdown).map((r) => r.plantId)).size), 'Nos']] },
     { key: 'open', title: 'Open Breakdowns', value: count(open), unit: 'Nos', subs: [
       ['Critical', count(open.filter((r) => r.priority === 'critical')), 'Nos'],
       ['High', count(open.filter((r) => r.priority === 'high')), 'Nos'],
@@ -116,6 +117,7 @@ export function incidentsFor(metric: Metric, sub: string | null, rows: Breakdown
     if (sub === 'Open') out = out.filter((r) => !isClosed(r));
     if (sub === 'Restored') out = out.filter((r) => r.restoredAt);
     if (sub === 'Critical open') out = out.filter((r) => r.priority === 'critical' && !isClosed(r));
+    if (sub === 'Plants affected') out = out.filter(isFullShutdown);
   }
   if (metric === 'open') {
     out = out.filter((r) => !isClosed(r));

@@ -4,6 +4,8 @@ import type { MaintenanceData } from './types';
 /** Which popup is open. One dialog swaps between them, like the client's dashboard. */
 export type View =
   | { kind: 'detail'; metric: Metric; sub: string | null }
+  | { kind: 'incidentRead'; id: string; back: View }
+  | { kind: 'actionRead'; id: string; back: View }
   | { kind: 'status' }
   | { kind: 'breakdown'; id?: string }
   | { kind: 'action'; id?: string; breakdownId: string; from: 'status' | 'breakdown' }

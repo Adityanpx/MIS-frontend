@@ -8,7 +8,9 @@ import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import type { PeriodSel } from '../overview/analytics';
 import { Big, grid, Section, StatBox } from '../overview/cards';
-import { actionsOf, ActionForm, BreakdownForm, DetailView, HistoryView, inPeriod, StatusView } from './breakdown';
+import {
+  ActionForm, ActionReadView, actionsOf, BreakdownForm, DetailView, HistoryView, IncidentReadView, inPeriod, StatusView,
+} from './breakdown';
 import { EquipmentForm, RegisterView, RequestsView, ReviewView } from './equipment';
 import { useMaintenance, usePermissions } from './hooks';
 import { breakdownCards, maintenanceRange, missedRows, type MetricCard } from './logic';
@@ -23,6 +25,8 @@ const cardGrid = 'grid gap-3 md:grid-cols-2 xl:grid-cols-3';
 function title(v: View): string {
   switch (v.kind) {
     case 'detail': return v.sub ? `${METRIC_TITLE[v.metric]} · ${v.sub}` : METRIC_TITLE[v.metric];
+    case 'incidentRead': return 'Breakdown Details';
+    case 'actionRead': return 'Follow-Up Action Details';
     case 'status': return 'Status Update';
     case 'breakdown': return v.id ? 'Update Breakdown' : 'Add Breakdown';
     case 'action': return v.id ? 'Update Follow-Up Action' : 'Add Follow-Up Action';
@@ -39,7 +43,7 @@ function title(v: View): string {
   }
 }
 const METRIC_TITLE = {
-  incidents: 'Breakdown Incidents', open: 'Open Breakdowns', downtime: 'Downtime Hours', mttr: 'Mean Restoration Time',
+  incidents: 'Total Breakdowns Reported', open: 'Open Breakdowns', downtime: 'Downtime Hours', mttr: 'Mean Restoration Time',
   cost: 'Maintenance Cost', overdue: 'Overdue Actions',
 } as const;
 const PM_TITLE: Record<PmMetric, string> = {
@@ -50,6 +54,8 @@ const PM_TITLE: Record<PmMetric, string> = {
 function body(v: View, p: ViewProps) {
   switch (v.kind) {
     case 'detail': return <DetailView {...p} metric={v.metric} sub={v.sub} />;
+    case 'incidentRead': return <IncidentReadView {...p} id={v.id} back={v.back} />;
+    case 'actionRead': return <ActionReadView {...p} id={v.id} back={v.back} />;
     case 'status': return <StatusView {...p} />;
     case 'breakdown': return <BreakdownForm key={v.id ?? 'new'} {...p} id={v.id} />;
     case 'action': return <ActionForm {...p} id={v.id} breakdownId={v.breakdownId} from={v.from} />;
