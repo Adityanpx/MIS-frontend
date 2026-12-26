@@ -4,10 +4,12 @@ import { ClipboardList, Download, Plus, UploadCloud } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TypedDateField } from '@/components/date/typed-date-field';
 import { Button } from '@/components/ui/button';
+import { ExportActions } from '@/components/export/export-actions';
 import { Modal } from '@/components/ui/dialog';
 import { EmptyState, Skeleton, Spinner } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { fmtDateTime, fmtNum } from '@/lib/format';
+import { safeFileName } from '@/lib/export/table-export';
 import { cn } from '@/lib/utils';
 import { findSource, isWorkmenCompensation, latestPerDocument, previewCode } from '@/shared/compliance-codes';
 import {
@@ -28,11 +30,9 @@ import {
 } from './compliance';
 import {
   captionTone,
-  complianceExportTable,
+  complianceExportDoc,
   COPY_CHIP,
   copyLabel,
-  exportComplianceExcel,
-  exportCompliancePdf,
   fmtAmount,
   fmtDmy,
   parseDmy,
@@ -400,7 +400,7 @@ export function ComplianceDetailModal({
   const isInsurance = kind === 'insurance';
   const isBg = kind === 'bank_guarantee';
   const busy = create.isPending || patch.isPending;
-  const exportTable = () => complianceExportTable(sorted, label, withPlant ? plantGroups : undefined);
+  const exportDoc = () => complianceExportDoc(sorted, label, withPlant ? plantGroups : undefined);
 
   const renderRecord = (r: ComplianceRecord) => {
       const st = complianceStatus(r);
@@ -491,8 +491,7 @@ export function ComplianceDetailModal({
       description={`${records.length} tracked ${records.length === 1 ? 'record' : 'records'}${withPlant && plants ? ` · ${plants.length} selected ${plants.length === 1 ? 'plant' : 'plants'}` : ''}`}
       footer={
         <>
-          <Button variant="secondary" onClick={() => exportComplianceExcel(exportTable(), label)}>Export Excel</Button>
-          <Button variant="secondary" onClick={() => exportCompliancePdf(exportTable(), label)}>Export PDF</Button>
+          <ExportActions fileName={`${safeFileName(`${label} Statutory Compliance`)}_details`} title={`${label} Statutory Compliance`} doc={exportDoc} />
           <Button variant="secondary" onClick={() => close(false)}>Close</Button>
         </>
       }

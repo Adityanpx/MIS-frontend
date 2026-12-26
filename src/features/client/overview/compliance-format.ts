@@ -1,5 +1,6 @@
 import type { ComplianceRecord, CopyType } from './compliance';
 import { complianceStatus } from './compliance';
+import type { ExportDoc } from '@/lib/export/table-export';
 
 /** 'YYYY-MM-DD' → 'DD-MM-YYYY' (the client dashboard's date style); '—' when empty. */
 export function fmtDmy(iso: string | null | undefined): string {
@@ -51,59 +52,31 @@ export const COPY_CHIP: Record<CopyType, string> = {
 };
 export const copyLabel = (c: CopyType) => c[0].toUpperCase() + c.slice(1);
 
-// --- Export (Excel = an .xls HTML table like the client's; PDF = print a clean page of the same table) ---
-const esc = (v: unknown) =>
-  String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// --- Export: the records as sections for the shared Excel / PDF / Print buttons (one table per plant for Client Admin) ---
 
 /**
  * The export of one card. One plant: a single table. Client Admin: one table per plant, each under its plant heading
  * (the same grouping as the popup), so the file reads exactly like the screen.
  */
-export function complianceExportTable(
+export function complianceExportDoc(
   rows: ComplianceRecord[],
   label: string,
   groups?: Array<{ title: string; list: ComplianceRecord[] }>,
-): string {
-  if (groups) {
-    return groups.map((g) => `<h3>${esc(g.title)}</h3>${complianceExportTable(g.list, label)}`).join('<br>');
-  }
+): ExportDoc {
   const head = [
     'Document', 'Authority', 'BG Number', 'BG Value', 'Policy Number', 'Sum Assured Value',
     'Premium Amount', 'Persons Insured No', 'Document Code Number', 'Valid From', 'Expiry', 'Copy Type', 'Applicability',
     'Renewal Status', 'Notes',
   ];
-  const body = rows.map((r) => {
-    const cells = [
+  const body = (list: ComplianceRecord[]) =>
+    list.map((r) => [
       r.document || label, r.authority ?? '', r.bgNumber ?? '', fmtAmount(r.bgValue),
-      r.policyNumber ?? '', fmtAmount(r.sumAssuredValue), fmtAmount(r.premiumAmount), r.personsInsuredNo ?? '', r.codeNo ?? '—',
+      r.policyNumber ?? '', fmtAmount(r.sumAssuredValue), fmtAmount(r.premiumAmount), r.personsInsuredNo ?? '', r.codeNo ?? '\u2014',
       fmtDmy(r.validFrom), fmtDmy(r.expiry), copyLabel(r.copyType), r.applicability === 'not_applicable' ? 'Not Applicable' : 'Applicable',
       complianceStatus(r).label, r.notes ?? '',
-    ];
-    return `<tr>${cells.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`;
-  });
-  return `<table border="1" cellspacing="0" cellpadding="5"><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body.join('')}</tbody></table>`;
-}
-
-export function exportComplianceExcel(table: string, label: string) {
-  const html = `<html><head><meta charset="utf-8"></head><body><h2>${esc(label)} Statutory Compliance</h2>${table}</body></html>`;
-  const blob = new Blob(['\ufeff', html], { type: 'application/vnd.ms-excel' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `${`${label} Statutory Compliance`.replace(/[^a-z0-9]+/gi, '_')}_details.xls`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
-export function exportCompliancePdf(table: string, label: string) {
-  const w = window.open('', '_blank');
-  if (!w) return;
-  w.document.write(
-    `<html><head><meta charset="utf-8"><title>${esc(label)} Statutory Compliance</title><style>
-      @page{size:A4 landscape;margin:12mm}body{font:11px/1.35 Arial,sans-serif;color:#17313a}h2{margin:0 0 10px;color:#174bff}
-      table{border-collapse:collapse;width:100%}th,td{border:1px solid #cfd9e0;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eaf2f6}
-    </style></head><body><h2>${esc(label)} Statutory Compliance</h2>${table}</body></html>`,
-  );
-  w.document.close();
-  w.focus();
-  w.print();
+    ]);
+  return {
+    title: `${label} Statutory Compliance`,
+    sections: groups ? groups.map((g) => ({ heading: g.title, head, rows: body(g.list) })) : [{ head, rows: body(rows) }],
+  };
 }
