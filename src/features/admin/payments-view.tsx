@@ -10,7 +10,6 @@ import {
   Eye,
   FileUp,
   ListChecks,
-  Receipt,
   RotateCcw,
   XCircle,
 } from 'lucide-react';
@@ -19,6 +18,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { DateField } from '@/components/date/date-field';
 import { DateRangePicker } from '@/components/date/date-range-picker';
+import { ExportActions } from '@/components/export/export-actions';
 import { PageHeader } from '@/components/shell/page-header';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -59,6 +59,7 @@ import {
   withAll,
 } from './kit';
 import type { AdminInvoice, AdminNotification, AdminPayment } from './types';
+import { adminPdfBlob, paymentDoc } from './billing-export';
 import { notifyInvalid } from '@/lib/form-errors';
 import { useStickyState } from '@/lib/ui-memory';
 
@@ -302,11 +303,16 @@ function PaymentDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             />
           </Card>
           <div className="flex flex-wrap gap-2">
-            {p.receiptId && (
-              <Button variant="secondary" size="sm" onClick={() => void adminDownload(`/receipts/${p.receiptId}/pdf`)}>
-                <Receipt /> Receipt {p.receiptNo}
-              </Button>
-            )}
+            <ExportActions
+              size="sm"
+              fileName={p.receiptNo ? `Receipt-${p.receiptNo}` : `Payment-${p.id}`}
+              title={p.receiptNo ? `Receipt ${p.receiptNo}` : 'Payment'}
+              doc={() => paymentDoc(p)}
+              pdf={p.receiptId ? () => adminPdfBlob(`/receipts/${p.receiptId}/pdf`) : undefined}
+              hide={{ pdf: !p.receiptId, print: !p.receiptId }}
+              labels={p.receiptId ? { pdf: `Receipt ${p.receiptNo ?? ''} PDF` } : undefined}
+              printPdf
+            />
             {p.proofUploaded && (
               <Button variant="secondary" size="sm" onClick={() => void adminDownload(`/payments/${p.id}/proof`)}>
                 <Eye /> View proof

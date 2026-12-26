@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { DateRangePicker } from '@/components/date/date-range-picker';
 import { StatCard } from '@/components/data/stat-card';
+import { ExportActions, usePdfPreview } from '@/components/export/export-actions';
 import { PageHeader } from '@/components/shell/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,6 +14,7 @@ import { Select } from '@/components/ui/select';
 import { DataTable } from '@/components/ui/table';
 import { Tabs } from '@/components/ui/tabs';
 import { fyStart, todayIST, type DateRange } from '@/lib/dates';
+import { sectionsFromDom } from '@/lib/export/table-export';
 import { fmtDate, fmtMoney } from '@/lib/format';
 import {
   ALL,
@@ -28,6 +30,7 @@ import {
   useRun,
 } from './kit';
 import type { AdminTds } from './types';
+import { adminPdfBlob } from './billing-export';
 import { useStickyState } from '@/lib/ui-memory';
 
 interface CreditNoteRow {
@@ -248,13 +251,29 @@ function CreditNotes() {
   const [clientId, setClientId] = useStickyState<string | undefined>('clientId2', undefined);
   const [range, setRange] = useStickyState<DateRange>('range', { from: fyStart(todayIST()), to: todayIST() });
   const q = useA<CreditNoteRow[]>('/credit-notes', { clientId, ...range });
+  const preview = usePdfPreview();
+  const list = useRef<HTMLDivElement>(null);
   return (
     <>
+      {preview.modal}
       <FilterBar>
         <ClientSelect all className="w-60" value={clientId} onChange={setClientId} />
         <DateRangePicker value={range} onChange={setRange} max={todayIST()} />
+        <div className="no-print ml-auto flex gap-2">
+          <ExportActions
+            size="sm"
+            fileName={`credit-notes-${range.from}-${range.to}`}
+            title="Credit notes"
+            disabled={!q.data?.length}
+            doc={() => ({
+              title: 'Credit notes',
+              subtitle: `${fmtDate(range.from)} to ${fmtDate(range.to)}`,
+              sections: list.current ? sectionsFromDom(list.current) : [],
+            })}
+          />
+        </div>
       </FilterBar>
-      <Card>
+      <Card ref={list}>
         <DataTable
           loading={q.isLoading}
           rows={q.data}
@@ -285,7 +304,11 @@ function CreditNotes() {
                   variant="ghost"
                   aria-label="PDF"
                   disabled={!c.pdfReady}
-                  onClick={() => void adminDownload(`/credit-notes/${c.id}/pdf`)}
+                  onClick={() =>
+                    void adminPdfBlob(`/credit-notes/${c.id}/pdf`)
+                      .then((b) => b && preview.show(b, `Credit note ${c.number}`, `Credit-note-${c.number}`))
+                      .catch(toastError)
+                  }
                 >
                   <Download />
                 </Button>

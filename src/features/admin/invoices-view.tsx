@@ -19,6 +19,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { DateField } from '@/components/date/date-field';
 import { StatCard } from '@/components/data/stat-card';
+import { ExportActions, usePdfPreview } from '@/components/export/export-actions';
 import { PageHeader } from '@/components/shell/page-header';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -37,7 +38,6 @@ import { adminTdsBody, cancelInvoiceBody, creditNoteBody, manualInvoiceBody } fr
 import {
   ALL,
   adminApi,
-  adminDownload,
   check,
   ClientSelect,
   enumOptions,
@@ -56,6 +56,7 @@ import {
   withAll,
 } from './kit';
 import type { AdminInvoiceDetail, AdminInvoice, AdminPlant } from './types';
+import { adminPdfBlob, invoiceDoc } from './billing-export';
 import { notifyInvalid } from '@/lib/form-errors';
 
 const fyOptions = () => {
@@ -194,6 +195,7 @@ export function InvoiceDetail({ id }: { id: string }) {
   const q = useA<AdminInvoiceDetail>(`/invoices/${id}`);
   const [dlg, setDlg] = useState<InvDlg | null>(null);
   const { run } = useRun();
+  const cnPreview = usePdfPreview();
   const i = q.data;
   if (q.error) return <EmptyState title="Invoice not found" />;
   if (!i) return <Skeleton className="rounded-card h-[520px]" />;
@@ -203,6 +205,7 @@ export function InvoiceDetail({ id }: { id: string }) {
   const igst = i.gstType === 'igst';
   return (
     <>
+      {cnPreview.modal}
       <PageHeader
         crumbs={[{ label: 'Invoices', href: '/admin/invoices' }, { label: i.number ?? 'Draft' }]}
         title={i.number ?? 'Draft invoice'}
@@ -222,13 +225,14 @@ export function InvoiceDetail({ id }: { id: string }) {
                 <Zap /> Issue now
               </Button>
             ) : (
-              <Button
-                variant="secondary"
-                onClick={() => void adminDownload(`/invoices/${i.id}/pdf`)}
-                disabled={!i.pdfReady}
-              >
-                <Download /> PDF
-              </Button>
+              <ExportActions
+                fileName={`Invoice-${i.number ?? i.id}`}
+                title={`Invoice ${i.number ?? ''}`}
+                doc={() => invoiceDoc(i)}
+                pdf={i.pdfReady ? () => adminPdfBlob(`/invoices/${i.id}/pdf`) : undefined}
+                hide={{ pdf: !i.pdfReady, print: !i.pdfReady }}
+                printPdf
+              />
             )}
             <CardMenu
               items={[
@@ -445,7 +449,11 @@ export function InvoiceDetail({ id }: { id: string }) {
                       variant="ghost"
                       aria-label="Credit note PDF"
                       disabled={!c.pdfReady}
-                      onClick={() => void adminDownload(`/credit-notes/${c.id}/pdf`)}
+                      onClick={() =>
+                        void adminPdfBlob(`/credit-notes/${c.id}/pdf`)
+                          .then((b) => b && cnPreview.show(b, `Credit note ${c.number}`, `Credit-note-${c.number}`))
+                          .catch(toastError)
+                      }
                     >
                       <Download />
                     </Button>
