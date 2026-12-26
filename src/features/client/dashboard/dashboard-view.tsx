@@ -1,13 +1,14 @@
 ﻿'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { ClipboardList, Download, Gauge, LayoutGrid } from 'lucide-react';
+import { ClipboardList, Gauge, LayoutGrid } from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Tabs, type TabItem } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { DateNav } from '@/components/date/date-nav';
+import { ExportActions } from '@/components/export/export-actions';
 import { PageHeader } from '@/components/shell/page-header';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,7 +22,8 @@ import { cn } from '@/lib/utils';
 import { DEFAULT_DASHBOARD_WIDGETS, type DashboardLayout, type DashboardWidgetId } from '@/shared/schemas/dashboard';
 import { useDashboard, useDashboardLayout, useSaveLayout, type LayoutResponse } from '../engine-queries';
 import type { DashboardData } from '../engine-types';
-import { usePlantPdf } from '../pdf';
+import { fetchPlantPdf } from '../pdf';
+import { dashboardDoc } from './dashboard-export';
 import { usePlantDate } from '../plant-date';
 import { usePlant } from '../plant-context';
 import { LabTable, MaintenanceTabSection, RegistersTable } from '../mis/mis-tables';
@@ -59,7 +61,6 @@ export function DashboardView() {
   const q = useDashboard(plant.id, date);
   const layoutQ = useDashboardLayout(plant.id);
   const save = useSaveLayout(plant.id);
-  const pdf = usePlantPdf(plant.id, can('pdf.generate'));
   const [drawer, setDrawer] = useState(false);
 
   const layout = layoutQ.data?.layout ?? null;
@@ -107,10 +108,14 @@ export function DashboardView() {
               <LayoutGrid />
               Customize
             </Button>
-            <Button loading={pdf.busy} onClick={() => void pdf.download(reportDate, 'dashboard')}>
-              <Download />
-              Export
-            </Button>
+            <ExportActions
+              fileName={`dashboard-${reportDate}`}
+              title={`Dashboard · ${plant.name}`}
+              disabled={!d}
+              doc={() => dashboardDoc(d!, plant.name)}
+              pdf={() => fetchPlantPdf(plant.id, reportDate, 'dashboard')}
+              printPdf
+            />
           </>
         }
       />
