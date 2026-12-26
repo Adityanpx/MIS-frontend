@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { AlertTriangle, CheckCircle2, FileDown, History, Send, Table2, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, History, Send, Table2, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -15,7 +15,10 @@ import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { errorMessage, hasCode } from '@/lib/api';
 import { DASH, fmtDate, fmtDateTime, fmtNum } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { usePlantPdf } from '../pdf';
+import { ExportActions } from '@/components/export/export-actions';
+import { fetchPlantPdf } from '../pdf';
+import { usePlant } from '../plant-context';
+import { logsheetDoc } from './logsheet-export';
 import { allFields } from './form-engine';
 import { useLogHistory } from './queries';
 import type { FieldIssue, HistoryRow, LogsheetForm, SubmitResult } from './types';
@@ -194,7 +197,6 @@ export function SubmittedDialog({
   onClose,
   form,
   plantId,
-  canGenerate,
   misHref,
   nextHref,
 }: {
@@ -206,7 +208,7 @@ export function SubmittedDialog({
   misHref: string;
   nextHref: string | null;
 }) {
-  const pdf = usePlantPdf(plantId, canGenerate);
+  const { plant } = usePlant();
   const names = new Map(allFields(form).map((f) => [f.parameterId, f.name]));
   const warnings = (result?.warnings ?? []).map((w: FieldIssue) => ({
     id: w.parameterId,
@@ -243,9 +245,13 @@ export function SubmittedDialog({
         </div>
       )}
       <div className="mt-6 grid gap-2 sm:grid-cols-2">
-        <Button variant="secondary" onClick={() => void pdf.download(form.date, 'logsheet')} loading={pdf.busy}>
-          <FileDown /> Logsheet PDF
-        </Button>
+        <ExportActions
+          fileName={`logsheet-${form.date}`}
+          title={`Logsheet · ${fmtDate(form.date)}`}
+          doc={() => logsheetDoc(form, plant.name)}
+          pdf={() => fetchPlantPdf(plantId, form.date, 'logsheet')}
+          printPdf
+        />
         <Button variant="secondary" asChild>
           <Link href={misHref}>
             <Table2 /> Open MIS report

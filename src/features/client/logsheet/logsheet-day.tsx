@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   CircleDashed,
   CloudOff,
-  FileDown,
   Gauge,
   History,
   Loader2,
@@ -34,7 +33,9 @@ import { fmtDate, fmtDateTime, fmtMoney0, fmtNum } from '@/lib/format';
 import { useModKey } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { weekday } from '../engine-ui';
-import { usePlantPdf } from '../pdf';
+import { ExportActions } from '@/components/export/export-actions';
+import { fetchPlantPdf } from '../pdf';
+import { logsheetDoc } from './logsheet-export';
 import { usePlantDate } from '../plant-date';
 import { usePlant } from '../plant-context';
 import { blockIcon, LogsheetBlock, Ring } from './blocks';
@@ -238,7 +239,6 @@ function SubmittedSide({
   dashHref: string;
 }) {
   const { can, plant } = usePlant();
-  const pdf = usePlantPdf(plantId, can('pdf.generate'));
   const canHistory = plant.myRole !== 'viewer'; // GET /history: editor, checker, verifier, Client Admin
   const l = form.logsheet!;
   const canRequest = can('logsheet.requestCorrection') && !form.canCorrect;
@@ -287,9 +287,14 @@ function SubmittedSide({
             </Button>
           )}
           <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" onClick={() => void pdf.download(form.date, 'logsheet')} loading={pdf.busy}>
-              <FileDown /> PDF
-            </Button>
+            <ExportActions
+              fileName={`logsheet-${form.date}`}
+              title={`Logsheet · ${fmtDate(form.date)}`}
+              doc={() => logsheetDoc(form, plant.name)}
+              pdf={() => fetchPlantPdf(plantId, form.date, 'logsheet')}
+              printPdf
+              labels={{ pdf: 'PDF' }}
+            />
             <Button variant="secondary" onClick={onHistory} disabled={!canHistory}>
               <History /> History
             </Button>
