@@ -73,6 +73,11 @@ export interface ApiClient {
     path: string,
     opts?: RequestOptions & { fallbackName?: string; method?: 'GET' | 'POST'; body?: unknown },
   ): Promise<void>;
+  /** Same request as `download`, but hands the file back (for the PDF preview) instead of saving it. */
+  fetchFile(
+    path: string,
+    opts?: RequestOptions & { fallbackName?: string; method?: 'GET' | 'POST'; body?: unknown },
+  ): Promise<{ blob: Blob; name: string }>;
 }
 
 const TRANSIENT_STATUSES = new Set([502, 503, 504]);
@@ -262,6 +267,19 @@ export function createApiClient(cfg: { name: 'client' | 'admin'; baseUrl: string
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(href), 10_000);
+    },
+    async fetchFile(path, opts = {}) {
+      const res = await send(opts.method ?? 'GET', path, { ...opts, json: opts.body });
+      const name = fileName(res, opts.fallbackName ?? 'download');
+      if ((res.headers.get('Content-Type') ?? '').includes('application/json')) {
+        const { data } = await json<{ url?: string; downloadUrl?: string }>(res);
+        const target = data?.url ?? data?.downloadUrl;
+        if (!target) throw new ApiError(500, 'NO_DOWNLOAD_URL', 'The file is not available yet.');
+        const file = await fetch(target);
+        if (!file.ok) throw new ApiError(file.status, 'DOWNLOAD_FAILED', 'The file could not be loaded.');
+        return { blob: await file.blob(), name };
+      }
+      return { blob: await res.blob(), name };
     },
   };
 }
