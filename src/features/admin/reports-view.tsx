@@ -8,8 +8,6 @@ import {
   CalendarClock,
   Clock,
   Factory,
-  FileDown,
-  FileSpreadsheet,
   FileText,
   History,
   Landmark,
@@ -21,10 +19,11 @@ import {
 import Link from 'next/link';
 import { DateRangePicker } from '@/components/date/date-range-picker';
 import { HoverLift, Stagger, StaggerItem } from '@/components/motion/primitives';
+import { ExportActions } from '@/components/export/export-actions';
 import { PageHeader } from '@/components/shell/page-header';
-import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Select } from '@/components/ui/select';
+import { adminApi } from '@/lib/api';
 import { fyStart, todayIST, type DateRange } from '@/lib/dates';
 import type { AdminReportKey } from '@/shared/enums';
 import type { ReportTable } from '../client/engine-types';
@@ -200,14 +199,17 @@ function OneReport({ def }: { def: Def }) {
         subtitle={def.description}
         crumbs={[{ label: 'Reports', href: '/admin/reports' }, { label: def.title }]}
         actions={
-          <>
-            <Button variant="secondary" onClick={() => void dl('xlsx')}>
-              <FileSpreadsheet /> Excel
-            </Button>
-            <Button variant="secondary" onClick={() => void dl('pdf')}>
-              <FileDown /> PDF
-            </Button>
-          </>
+          <div className="no-print flex gap-2">
+            <ExportActions
+              fileName={def.key}
+              title={def.title}
+              excel={() => dl('xlsx')}
+              pdf={async () =>
+                (await adminApi.fetchFile(`/reports/${def.key}`, { query: { ...query, format: 'pdf' }, fallbackName: `${def.key}.pdf` })).blob
+              }
+              print={() => window.print()}
+            />
+          </div>
         }
       />
       <FilterBar>
