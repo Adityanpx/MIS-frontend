@@ -165,8 +165,8 @@ export function MaintenanceSections({
           actions={
             <>
               {top('PM Register', { kind: 'pmRegister' }, true)}
-              {top('PM Plan', { kind: 'pmPlan', metric: 'all' })}
-              {works && top('Add Equipment', { kind: 'pmNew' })}
+              {top('PM Plan', { kind: 'pmPlan', metric: 'all' }, true)}
+              {works && top('Add Equipment', { kind: 'pmNew' }, true)}
             </>
           }
         >

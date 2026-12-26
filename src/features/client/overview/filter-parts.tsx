@@ -70,10 +70,10 @@ export function ModuleCard<T extends string>({
           })}
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          <Button size="sm" variant="secondary" onClick={() => onChange(options.map((o) => o.id))}>
+          <Button size="sm" onClick={() => onChange(options.map((o) => o.id))}>
             Select All
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => onChange([])}>
+          <Button size="sm" onClick={() => onChange([])}>
             Clear
           </Button>
           <Button size="sm" className="min-w-[96px]" disabled={none} onClick={onApply}>

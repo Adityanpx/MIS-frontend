@@ -46,10 +46,13 @@ export function Pill({ tone, children }: { tone: keyof typeof PILLS; children: R
   return <span className={cn('inline-flex rounded-full px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap', PILLS[tone])}>{children}</span>;
 }
 
-export function Small({ onClick, children, type = 'button', disabled }: { onClick?: () => void; children: ReactNode; type?: 'button' | 'submit'; disabled?: boolean }) {
+/** `blue`: solid blue (Preventive Maintenance); otherwise the white chip with blue text. */
+export function Small({ onClick, children, type = 'button', disabled, blue }: { onClick?: () => void; children: ReactNode; type?: 'button' | 'submit'; disabled?: boolean; blue?: boolean }) {
   return (
     <button type={type} disabled={disabled} onClick={onClick}
-      className="hover:border-brand-300 border-line bg-surface cursor-pointer rounded-[9px] border px-2.5 py-1.5 text-[12px] font-bold whitespace-nowrap text-[#2459bd] disabled:opacity-50">
+      className={blue
+        ? 'bg-primary-btn cursor-pointer rounded-[9px] border border-transparent px-2.5 py-1.5 text-[12px] font-bold whitespace-nowrap text-white hover:brightness-[1.06] disabled:opacity-50'
+        : 'hover:border-brand-300 border-line bg-surface cursor-pointer rounded-[9px] border px-2.5 py-1.5 text-[12px] font-bold whitespace-nowrap text-[#2459bd] disabled:opacity-50'}>
       {children}
     </button>
   );
