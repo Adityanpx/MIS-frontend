@@ -6,7 +6,7 @@ import { FormError } from '@/components/ui/field';
 import { Input, inputClass } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
 import { todayIST } from '@/lib/dates';
-import { exportExcel, exportPdf } from './export';
+import { ExportActions } from '@/components/export/export-actions';
 import { usePermissions, useSave } from './hooks';
 import { dmy, FREQUENCIES, label, missedRows, PM_STATES, pmSchedule, type PmRow } from './logic';
 import type { Frequency, PmState } from './types';
@@ -86,15 +86,14 @@ export function PmPlanView({ data, range, metric, go }: ViewProps & { metric: Pm
           </div>
         )}
         <div className="ml-auto flex flex-wrap gap-2">
-          {metric !== 'all' && <Button variant="secondary" onClick={() => go({ kind: 'pmPlan', metric: 'all' })}>All Actions</Button>}
+          {metric !== 'all' && <Button onClick={() => go({ kind: 'pmPlan', metric: 'all' })}>All Actions</Button>}
           {data.plants.some((p) => can.works(p.id)) && (
             <>
-              <Button variant="secondary" onClick={() => go({ kind: 'pmNew' })}>Add Equipment</Button>
-              <Button variant="secondary" onClick={() => go({ kind: 'pmCopy' })}>Copy Source Plan</Button>
+              <Button onClick={() => go({ kind: 'pmNew' })}>Add Equipment</Button>
+              <Button onClick={() => go({ kind: 'pmCopy' })}>Copy Source Plan</Button>
             </>
           )}
-          <Button variant="secondary" disabled={!rows.length} onClick={() => exportExcel('PM Plan', sections())}>Export Excel</Button>
-          <Button variant="secondary" disabled={!rows.length} onClick={() => exportPdf('PM Plan', sections())}>Export PDF</Button>
+          <ExportActions fileName="PM_Plan" title="PM Plan" blue disabled={!rows.length} doc={() => ({ title: 'PM Plan', sections: sections() })} />
         </div>
       </div>
       <Table head={head} minWidth={1000} empty="No matching actions.">
@@ -111,7 +110,7 @@ export function PmPlanView({ data, range, metric, go }: ViewProps & { metric: Pm
                       {i === statusAt ? <Pill tone={metric === 'missed' ? (v === 'Missed' ? 'red' : 'green') : TONE[r.shown]}>{v}</Pill> : v}
                     </td>
                   ))}
-                  <td>{can.works(r.task.plantId) && <Small onClick={() => go({ kind: 'pmEdit', key: r.key })}>Update</Small>}</td>
+                  <td>{can.works(r.task.plantId) && <Small blue onClick={() => go({ kind: 'pmEdit', key: r.key })}>Update</Small>}</td>
                 </tr>
               );
             })}
@@ -166,7 +165,7 @@ export function PmEditView({ data, range, id, go }: ViewProps & { id: string }) 
       </div>
       <FormError message={error} />
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={back}>Back to Plan</Button>
+        <Button type="button" onClick={back}>Back to Plan</Button>
         <Button type="submit" loading={save.isPending}>Save Update</Button>
       </div>
     </form>
@@ -210,8 +209,8 @@ export function PmNewView({ data, go }: ViewProps) {
         <p className="text-ink-600 text-[13px]">{added} is now part of the preventive maintenance plan.</p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => go({ kind: 'pmRegister' })}>View PM Register</Button>
-          <Button variant="secondary" onClick={() => go({ kind: 'pmPlan', metric: 'all' })}>View PM Plan</Button>
-          <Button variant="secondary" onClick={() => { setAdded(null); setName(''); setTag(''); setRows(Array.from({ length: 5 }, blank)); }}>Add Equipment</Button>
+          <Button onClick={() => go({ kind: 'pmPlan', metric: 'all' })}>View PM Plan</Button>
+          <Button onClick={() => { setAdded(null); setName(''); setTag(''); setRows(Array.from({ length: 5 }, blank)); }}>Add Equipment</Button>
         </div>
       </div>
     );
@@ -229,7 +228,7 @@ export function PmNewView({ data, go }: ViewProps) {
       </div>
       <div className="flex items-center justify-between">
         <h3 className="text-ink-900 text-[15px] font-bold">PM Actions</h3>
-        <Small disabled={rows.length >= 5} onClick={() => setRows((all) => [...all, blank()])}>Add Action</Small>
+        <Small blue disabled={rows.length >= 5} onClick={() => setRows((all) => [...all, blank()])}>Add Action</Small>
       </div>
       <Table head={['Name of Part', 'Action to Be Taken', 'Frequency', 'First Planned Date', 'Responsibility', '']} empty="" minWidth={900}>
         {rows.map((r, i) => (
@@ -239,14 +238,14 @@ export function PmNewView({ data, go }: ViewProps) {
             <td className="w-36"><Choose value={r.frequency} onChange={(v) => set(i, 'frequency', v)} options={FREQUENCIES.map((v) => ({ value: v, label: label(v) }))} /></td>
             <td className="w-44"><Input aria-label="First Planned Date" type="date" value={r.firstDue} onChange={(e) => set(i, 'firstDue', e.target.value)} /></td>
             <td><Input aria-label="Responsibility" value={r.owner} onChange={(e) => set(i, 'owner', e.target.value)} /></td>
-            <td><Small onClick={() => setRows((all) => all.filter((_, j) => j !== i))}>Remove</Small></td>
+            <td><Small blue onClick={() => setRows((all) => all.filter((_, j) => j !== i))}>Remove</Small></td>
           </tr>
         ))}
       </Table>
       <p className="text-ink-500 text-xs">Enter up to 5 actions. Blank rows are skipped. Each action repeats according to its frequency.</p>
       <FormError message={error} />
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={() => go({ kind: 'pmPlan', metric: 'all' })}>Back to Plan</Button>
+        <Button type="button" onClick={() => go({ kind: 'pmPlan', metric: 'all' })}>Back to Plan</Button>
         <Button type="submit" loading={save.isPending} disabled={!plantId}>Save Equipment</Button>
       </div>
     </form>
@@ -285,7 +284,7 @@ export function PmCopyView({ data, go }: ViewProps) {
       </div>
       <FormError message={error} />
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={() => go({ kind: 'pmPlan', metric: 'all' })}>Back to Plan</Button>
+        <Button type="button" onClick={() => go({ kind: 'pmPlan', metric: 'all' })}>Back to Plan</Button>
         <Button type="submit" loading={save.isPending} disabled={!plantId}>Copy Plan</Button>
       </div>
     </form>

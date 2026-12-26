@@ -7,7 +7,9 @@ import { Input, inputClass } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
 import { todayIST } from '@/lib/dates';
 import { fmtNum } from '@/lib/format';
-import { exportExcel, exportPdf, type ExportSection } from './export';
+import { ExportActions } from '@/components/export/export-actions';
+import { safeFileName } from '@/lib/export/table-export';
+import type { ExportSection } from './export';
 import { usePermissions, useSave } from './hooks';
 import {
   ACTION_STATES, ACTION_TYPES, BREAKDOWN_STATES, CATEGORIES, code, costOf, dmy, healthOf, hoursOf,
@@ -97,8 +99,7 @@ export function DetailView({ data, range, metric, sub, go }: ViewProps & { metri
         </Section>
       ))}
       <div className="flex justify-end gap-2">
-        <Button variant="secondary" disabled={!out.length} onClick={() => exportExcel(title, out)}>Export Excel</Button>
-        <Button variant="secondary" disabled={!out.length} onClick={() => exportPdf(title, out)}>Export PDF</Button>
+        <ExportActions fileName={safeFileName(title)} title={title} disabled={!out.length} doc={() => ({ title, sections: out })} />
       </div>
     </div>
   );
