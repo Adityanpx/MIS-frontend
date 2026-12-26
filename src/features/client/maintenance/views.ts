@@ -1,9 +1,9 @@
-import type { Metric } from './logic';
+import type { Metric, MetricCard } from './logic';
 import type { MaintenanceData } from './types';
 
 /** Which popup is open. One dialog swaps between them, like the client's dashboard. */
 export type View =
-  | { kind: 'detail'; metric: Metric; sub: string | null }
+  | { kind: 'detail'; metric: Metric; sub: MetricCard['sub'] }
   | { kind: 'incidentRead'; id: string; back: View }
   | { kind: 'actionRead'; id: string; back: View }
   | { kind: 'status' }

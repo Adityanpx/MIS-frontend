@@ -7,20 +7,19 @@ import { Modal } from '@/components/ui/dialog';
 import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import type { PeriodSel } from '../overview/analytics';
-import { Big, grid, Section, StatBox } from '../overview/cards';
+import { Big, grid, Section } from '../overview/cards';
 import {
   ActionForm, ActionReadView, actionsOf, BreakdownForm, DetailView, HistoryView, IncidentReadView, inPeriod, StatusView,
 } from './breakdown';
 import { EquipmentForm, RegisterView, RequestsView, ReviewView } from './equipment';
 import { useMaintenance, usePermissions } from './hooks';
-import { breakdownCards, maintenanceRange, missedRows, type MetricCard } from './logic';
+import { breakdownCards, maintenanceRange, missedRows } from './logic';
 import { pmFilter, pmInPeriod, PmCopyView, PmEditView, PmNewView, PmPlanView, PmRegisterView } from './preventive';
 import type { MaintenanceData } from './types';
 import type { PmMetric, View, ViewProps } from './views';
 
 const CARD = 'rounded-card border-line bg-surface hover:border-brand-300 hover:shadow-card block w-full cursor-pointer border p-4 text-left transition-[border-color,box-shadow]';
 const CARD_TITLE = 'text-[13px] font-bold tracking-[.01em] text-[#E97132]';
-const cardGrid = 'grid gap-3 md:grid-cols-2 xl:grid-cols-3';
 
 function title(v: View): string {
   switch (v.kind) {
@@ -70,24 +69,6 @@ function body(v: View, p: ViewProps) {
     case 'pmNew': return <PmNewView {...p} />;
     case 'pmCopy': return <PmCopyView {...p} />;
   }
-}
-
-function BreakdownCardView({ c, onOpen }: { c: MetricCard; onOpen: (sub: string | null) => void }) {
-  return (
-    <div className="rounded-card border-line bg-surface border p-4">
-      <button type="button" className="block w-full cursor-pointer text-left" onClick={() => onOpen(null)}>
-        <h3 className={CARD_TITLE}>{c.title}</h3>
-        <Big value={c.value} unit={c.unit} />
-      </button>
-      <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-        {c.subs.map(([name, value, unit]) => (
-          <button key={name} type="button" className="hover:ring-brand-300 cursor-pointer rounded-lg text-left hover:ring-1" onClick={() => onOpen(name)}>
-            <StatBox label={name} value={value} unit={unit} />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 /**
@@ -166,8 +147,14 @@ export function MaintenanceSections({
             </>
           }
         >
-          <div className={cardGrid}>
-            {figures.breakdown.map((c) => <BreakdownCardView key={c.key} c={c} onOpen={(sub) => setView({ kind: 'detail', metric: c.key, sub })} />)}
+          <div className={grid}>
+            {figures.breakdown.map((c) => (
+              <button key={c.title} type="button" className={CARD} onClick={() => setView({ kind: 'detail', metric: c.metric, sub: c.sub })}>
+                <h3 className={CARD_TITLE}>{c.title}</h3>
+                <Big value={c.value} unit={c.unit} />
+                <p className="text-ink-500 mt-1 text-xs">View details</p>
+              </button>
+            ))}
           </div>
         </Section>
       )}

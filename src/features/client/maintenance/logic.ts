@@ -47,7 +47,6 @@ export function maintenanceRange(p: PeriodSel): { from: string; to: string } {
 
 /* ------------------------------------------------------------------ breakdowns */
 
-export const isFullShutdown = (b: Breakdown) => b.impact === 'full_shutdown';
 export const isClosed = (b: Breakdown) => b.status === 'completed' || b.status === 'closed';
 export const costOf = (b: Breakdown) => b.partsCost + b.labourCost + b.otherCost;
 /** Downtime runs from failure start to restoration, or to now while still down. */
@@ -66,85 +65,35 @@ export function healthOf(a: FollowUp): Health {
 export const isOpenAction = (a: FollowUp) => a.status === 'open' || a.status === 'in_progress';
 
 export type Metric = 'incidents' | 'open' | 'downtime' | 'mttr' | 'cost' | 'overdue';
-export interface MetricCard { key: Metric; title: string; value: string; unit: string; subs: Array<[string, string, string]> }
+/** A card opens its records; `sub` narrows them for the Restored and Critical Open cards. */
+export interface MetricCard { metric: Metric; sub: 'Restored' | 'Critical' | null; title: string; value: string; unit: string }
 
 export function breakdownCards(rows: Breakdown[], actions: FollowUp[]): MetricCard[] {
   const open = rows.filter((r) => !isClosed(r));
   const restored = rows.filter((r) => r.restoredAt);
-  const all = rows.map(hoursOf);
-  const done = restored.map(hoursOf);
-  const sum = (a: number[]) => a.reduce((n, v) => n + v, 0);
   const n = (v: number) => fmtNum(v, 0);
-  const or = (a: number[], f: (a: number[]) => number) => (a.length ? n(f(a)) : '—');
-  const avg = (a: number[]) => sum(a) / a.length;
-  const min = (a: number[]) => Math.min(...a);
-  const max = (a: number[]) => Math.max(...a);
-  const parts = sum(rows.map((r) => r.partsCost));
-  const labour = sum(rows.map((r) => r.labourCost));
-  const other = sum(rows.map((r) => r.otherCost));
-  const health = actions.map(healthOf);
-  const count = (items: unknown[]) => n(items.length);
+  const sum = (a: number[]) => a.reduce((total, v) => total + v, 0);
+  const overdue = actions.filter((a) => healthOf(a) === 'Overdue');
+  const card = (metric: Metric, title: string, value: string, unit = 'Nos', sub: MetricCard['sub'] = null): MetricCard =>
+    ({ metric, sub, title, value, unit });
   return [
-    { key: 'incidents', title: 'Total Breakdowns Reported', value: count(rows), unit: 'Nos', subs: [
-      ['Open', count(open), 'Nos'], ['Restored', count(restored), 'Nos'],
-      ['Critical open', count(open.filter((r) => r.priority === 'critical')), 'Nos'],
-      ['Plants affected', n(new Set(rows.filter(isFullShutdown).map((r) => r.plantId)).size), 'Nos']] },
-    { key: 'open', title: 'Open Breakdowns', value: count(open), unit: 'Nos', subs: [
-      ['Critical', count(open.filter((r) => r.priority === 'critical')), 'Nos'],
-      ['High', count(open.filter((r) => r.priority === 'high')), 'Nos'],
-      ['Awaiting parts', count(open.filter((r) => r.status === 'awaiting_parts')), 'Nos'],
-      ['Repairing', count(open.filter((r) => r.status === 'repairing')), 'Nos']] },
-    { key: 'downtime', title: 'Downtime Hours', value: n(sum(all)), unit: 'h', subs: [
-      ['Average per incident', or(all, avg), 'h'], ['Minimum', or(all, min), 'h'], ['Maximum', or(all, max), 'h'],
-      ['Incidents', count(rows), 'Nos']] },
-    { key: 'mttr', title: 'Mean Restoration Time', value: or(done, avg), unit: 'h', subs: [
-      ['Restored incidents', count(restored), 'Nos'], ['Minimum', or(done, min), 'h'], ['Maximum', or(done, max), 'h'],
-      ['Open records', count(open), 'Nos']] },
-    { key: 'cost', title: 'Maintenance Cost', value: n(parts + labour + other), unit: '₹', subs: [
-      ['Parts', n(parts), '₹'], ['Labour', n(labour), '₹'], ['Other', n(other), '₹'],
-      ['Per incident', rows.length ? n((parts + labour + other) / rows.length) : '—', '₹']] },
-    { key: 'overdue', title: 'Overdue Actions', value: count(health.filter((h) => h === 'Overdue')), unit: 'Nos', subs: [
-      ['Due soon', count(health.filter((h) => h === 'Due soon')), 'Nos'],
-      ['Open actions', count(actions.filter(isOpenAction)), 'Nos'],
-      ['Completed', count(health.filter((h) => h === 'Completed')), 'Nos'], ['Total actions', count(actions), 'Nos']] },
+    card('incidents', 'Total Breakdowns Reported', n(rows.length)),
+    card('incidents', 'Restored Breakdowns', n(restored.length), 'Nos', 'Restored'),
+    card('open', 'Open Breakdowns', n(open.length)),
+    card('open', 'Critical Open Breakdowns', n(open.filter((r) => r.priority === 'critical').length), 'Nos', 'Critical'),
+    card('downtime', 'Downtime Hours', n(sum(rows.map(hoursOf))), 'h'),
+    card('mttr', 'Mean Restoration Time', restored.length ? n(sum(restored.map(hoursOf)) / restored.length) : '—', 'h'),
+    card('overdue', 'Overdue Actions', n(overdue.length)),
+    card('cost', 'Maintenance Cost', n(sum(rows.map(costOf))), '₹'),
   ];
 }
 
-/** The incidents behind a card or one of its small boxes. */
-export function incidentsFor(metric: Metric, sub: string | null, rows: Breakdown[]): Breakdown[] {
-  let out = rows;
-  if (metric === 'incidents') {
-    if (sub === 'Open') out = out.filter((r) => !isClosed(r));
-    if (sub === 'Restored') out = out.filter((r) => r.restoredAt);
-    if (sub === 'Critical open') out = out.filter((r) => r.priority === 'critical' && !isClosed(r));
-    if (sub === 'Plants affected') out = out.filter(isFullShutdown);
-  }
-  if (metric === 'open') {
-    out = out.filter((r) => !isClosed(r));
-    if (sub === 'Critical') out = out.filter((r) => r.priority === 'critical');
-    if (sub === 'High') out = out.filter((r) => r.priority === 'high');
-    if (sub === 'Awaiting parts') out = out.filter((r) => r.status === 'awaiting_parts');
-    if (sub === 'Repairing') out = out.filter((r) => r.status === 'repairing');
-  }
-  if (metric === 'mttr') out = sub === 'Open records' ? rows.filter((r) => !isClosed(r)) : out.filter((r) => r.restoredAt);
-  if ((metric === 'downtime' || metric === 'mttr') && (sub === 'Minimum' || sub === 'Maximum') && out.length) {
-    const target = (sub === 'Minimum' ? Math.min : Math.max)(...out.map(hoursOf));
-    out = out.filter((r) => Math.abs(hoursOf(r) - target) < 0.001);
-  }
-  if (metric === 'cost') {
-    if (sub === 'Parts') out = out.filter((r) => r.partsCost > 0);
-    if (sub === 'Labour') out = out.filter((r) => r.labourCost > 0);
-    if (sub === 'Other') out = out.filter((r) => r.otherCost > 0);
-  }
-  return out;
-}
-
-export function actionsFor(sub: string | null, actions: FollowUp[]): FollowUp[] {
-  if (sub === 'Due soon') return actions.filter((a) => healthOf(a) === 'Due soon');
-  if (sub === 'Open actions') return actions.filter(isOpenAction);
-  if (sub === 'Completed') return actions.filter((a) => a.status === 'completed');
-  if (sub === 'Total actions') return actions;
-  return actions.filter((a) => healthOf(a) === 'Overdue');
+/** The incidents behind a card. */
+export function incidentsFor(metric: Metric, sub: MetricCard['sub'], rows: Breakdown[]): Breakdown[] {
+  if (metric === 'incidents') return sub === 'Restored' ? rows.filter((r) => r.restoredAt) : rows;
+  if (metric === 'open') return rows.filter((r) => !isClosed(r) && (sub !== 'Critical' || r.priority === 'critical'));
+  if (metric === 'mttr') return rows.filter((r) => r.restoredAt);
+  return rows;
 }
 
 /* ------------------------------------------------------------------ preventive */

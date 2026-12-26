@@ -10,8 +10,8 @@ import { fmtNum } from '@/lib/format';
 import { exportExcel, exportPdf, type ExportSection } from './export';
 import { usePermissions, useSave } from './hooks';
 import {
-  ACTION_STATES, ACTION_TYPES, actionsFor, BREAKDOWN_STATES, CATEGORIES, code, costOf, dmy, healthOf, hoursOf,
-  IMPACT_LABEL, incidentsFor, isClosed, isOpenAction, label, nowLocal, PRIORITIES, type Metric,
+  ACTION_STATES, ACTION_TYPES, BREAKDOWN_STATES, CATEGORIES, code, costOf, dmy, healthOf, hoursOf,
+  IMPACT_LABEL, incidentsFor, isClosed, isOpenAction, label, nowLocal, PRIORITIES, type Metric, type MetricCard,
 } from './logic';
 import type { ActionState, Breakdown, BreakdownState, FollowUp, Priority } from './types';
 import { Choose, F, formGrid, Pill, Section, Small, Table, Tag, textareaClass } from './ui';
@@ -38,7 +38,7 @@ export const actionsOf = (actions: FollowUp[], rows: Breakdown[]) => {
 
 /* ------------------------------------------------------------------ card details */
 
-export function DetailView({ data, range, metric, sub, go }: ViewProps & { metric: Metric; sub: string | null }) {
+export function DetailView({ data, range, metric, sub, go }: ViewProps & { metric: Metric; sub: MetricCard['sub'] }) {
   const L = lookups(data);
   const rows = inPeriod(data, range);
   const isActions = metric === 'overdue';
@@ -46,25 +46,24 @@ export function DetailView({ data, range, metric, sub, go }: ViewProps & { metri
   const head = isActions
     ? ['Action ID', 'Incident ID', 'Action', 'Owner', 'Due date', 'Status']
     : isCost
-      ? ['Incident ID', 'Failure start', 'Equipment', 'Status', 'Parts Cost (₹)', 'Labour Cost (₹)', 'Other Cost (₹)', 'Selected Amount (₹)']
+      ? ['Incident ID', 'Failure start', 'Equipment', 'Status', 'Parts Cost (₹)', 'Labour Cost (₹)', 'Other Cost (₹)', 'Total Cost (₹)']
       : ['Incident ID', 'Failure start', 'Equipment', 'Priority', 'Status', 'Restored', 'Downtime (h)', 'Cost (₹)'];
 
   const sections = data.plants.map((plant) => {
     const mine = rows.filter((r) => r.plantId === plant.id);
     let body: Array<{ id: string; breakdownId: string; cells: string[] }>;
     if (isActions) {
-      body = actionsFor(sub, actionsOf(data.actions, mine)).map((a) => ({
+      body = actionsOf(data.actions, mine).filter((a) => healthOf(a) === 'Overdue').map((a) => ({
         id: a.id, breakdownId: a.breakdownId,
         cells: [code('ACT', a.number), code('BD', L.breakdowns.get(a.breakdownId)?.number ?? 0), a.description, a.owner, dmy(a.dueDate), healthOf(a)],
       }));
     } else {
       body = incidentsFor(metric, sub, mine).map((r) => {
         const tag = L.equipment.get(r.equipmentId)?.tag ?? '—';
-        const picked = sub === 'Parts' ? r.partsCost : sub === 'Labour' ? r.labourCost : sub === 'Other' ? r.otherCost : costOf(r);
         return {
           id: r.id, breakdownId: r.id,
           cells: isCost
-            ? [code('BD', r.number), dmy(r.startedAt), tag, label(r.status), rupees(r.partsCost), rupees(r.labourCost), rupees(r.otherCost), rupees(picked)]
+            ? [code('BD', r.number), dmy(r.startedAt), tag, label(r.status), rupees(r.partsCost), rupees(r.labourCost), rupees(r.otherCost), rupees(costOf(r))]
             : [code('BD', r.number), dmy(r.startedAt), tag, label(r.priority), label(r.status), dmy(r.restoredAt), fmtNum(hoursOf(r), 0), rupees(costOf(r))],
         };
       });
@@ -74,20 +73,11 @@ export function DetailView({ data, range, metric, sub, go }: ViewProps & { metri
 
   const out: ExportSection[] = sections.map((s) => ({ heading: s.heading, head, rows: s.body.map((r) => r.cells) }));
   const title = sub ?? 'Breakdown details';
-  const shutdown = metric === 'incidents' && sub === 'Plants affected';
-  const counts: string[][] = shutdown ? sections.map((s) => [s.heading, String(s.body.length)]) : [];
-  const countHead = ['Plant Name', 'Full Shutdown Breakdowns'];
-  if (shutdown && counts.length) out.unshift({ heading: 'Plants affected', head: countHead, rows: counts });
 
   return (
     <div className="space-y-4">
       <p className="text-ink-500 text-xs">Tracker records · {dmy(range.from)} to {dmy(range.to)}</p>
       {sections.length === 0 && <Table head={head} empty="No records found for the selected plants and dates.">{[]}</Table>}
-      {shutdown && counts.length > 0 && (
-        <Table blocks head={countHead} empty="" minWidth={420}>
-          {counts.map(([plant, n]) => <tr key={plant}><td>{plant}</td><td>{n}</td></tr>)}
-        </Table>
-      )}
       {sections.map((s) => (
         <Section key={s.heading} title={s.heading}>
           <Table blocks head={[...head, 'Details']} empty="">
