@@ -1,17 +1,18 @@
 'use client';
 
-import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { DateRangePicker } from '@/components/date/date-range-picker';
+import { ExportActions } from '@/components/export/export-actions';
 import { PageHeader } from '@/components/shell/page-header';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Drawer } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { DataTable, Pagination } from '@/components/ui/table';
+import { adminApi } from '@/lib/api';
 import { addDays, todayIST, type DateRange } from '@/lib/dates';
+import { docFromXlsx, pdfBlob } from '@/lib/export/table-export';
 import { fmtDateTime } from '@/lib/format';
 import { ALL, adminDownload, ClientSelect, Fact, FilterBar, labelize, NameCell, opt, useAList } from './kit';
 import type { AdminAuditRow } from './types';
@@ -45,9 +46,22 @@ export function AdminAuditView() {
         title="Audit log"
         subtitle="Who changed what, when — for clients, Super Admins and the system"
         actions={
-          <Button variant="secondary" onClick={() => void adminDownload('/audit/export', filters, 'audit-log.xlsx')}>
-            <Download /> Excel
-          </Button>
+          <div className="no-print flex gap-2">
+            <ExportActions
+              fileName="audit-log"
+              title="Audit log"
+              excel={() => adminDownload('/audit/export', filters, 'audit-log.xlsx')}
+              pdf={async () =>
+                pdfBlob(
+                  await docFromXlsx(
+                    (await adminApi.fetchFile('/audit/export', { query: filters, fallbackName: 'audit-log.xlsx' })).blob,
+                    'Audit log',
+                  ),
+                )
+              }
+              print={() => window.print()}
+            />
+          </div>
         }
       />
       <FilterBar>

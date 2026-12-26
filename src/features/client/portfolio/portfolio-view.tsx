@@ -1,10 +1,11 @@
 'use client';
 
-import { AlertTriangle, ClipboardCheck, Download, Factory, IndianRupee, LayoutGrid } from 'lucide-react';
+import { AlertTriangle, ClipboardCheck, Factory, IndianRupee, LayoutGrid } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
 import { Stagger, StaggerItem } from '@/components/motion/primitives';
 import { StatCard } from '@/components/data/stat-card';
+import { ExportActions } from '@/components/export/export-actions';
 import { PageHeader } from '@/components/shell/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,11 +16,12 @@ import { Segmented } from '@/components/ui/tabs';
 import { errorMessage } from '@/lib/api';
 import { useClientAuth } from '@/lib/auth/client-auth';
 import { todayIST } from '@/lib/dates';
+import { docFromXlsx, pdfBlob } from '@/lib/export/table-export';
 import { fmtDate, fmtMillion, fmtPct } from '@/lib/format';
 import { IssuesPanel } from './issues-panel';
 import { STANDARD_LABEL } from './portfolio-ui';
 import { PortfolioTable } from './portfolio-table';
-import { usePortfolio, usePortfolioExport, type PortfolioPeriod } from './queries';
+import { fetchPortfolioXlsx, usePortfolio, usePortfolioExport, type PortfolioPeriod } from './queries';
 
 type StandardParam = 'primary' | 'actual' | 'bidding';
 
@@ -122,15 +124,16 @@ export function PortfolioView() {
               onChange={(v) => update({ period: v === 'this_month' ? null : v })}
               items={PERIOD_OPTIONS}
             />
-            <Button
-              variant="secondary"
-              loading={exportM.isPending}
-              disabled={exportM.isPending || !d}
-              onClick={() => exportM.mutate({ date: today, standard })}
-            >
-              {!exportM.isPending && <Download className="size-4" />}
-              Export Excel
-            </Button>
+            <ExportActions
+              fileName={`Portfolio-${today}`}
+              title="Portfolio"
+              disabled={!d}
+              excel={() => exportM.mutateAsync({ date: today, standard }).catch(() => undefined)}
+              pdf={async () =>
+                pdfBlob(await docFromXlsx(await fetchPortfolioXlsx({ date: today, standard }), 'Portfolio', `${rangeLabel} · ${STANDARD_LABEL[standard]}`))
+              }
+              print={() => window.print()}
+            />
           </>
         }
       />

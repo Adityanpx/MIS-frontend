@@ -1,11 +1,10 @@
 'use client';
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronDown, FileDown, FileSpreadsheet, TableProperties } from 'lucide-react';
+import { ChevronDown, TableProperties } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
+import { ExportActions } from '@/components/export/export-actions';
 import { Card, CardHeader } from '@/components/ui/card';
 import { DateNav } from '@/components/date/date-nav';
 import { DateRangePicker } from '@/components/date/date-range-picker';
@@ -23,6 +22,7 @@ import { cn } from '@/lib/utils';
 import type { ReportTable } from '../engine-types';
 import type { LogsheetForm } from '../logsheet/types';
 import { FilterField } from '../company-filter';
+import { REPORTS } from '../nav';
 import { usePlant } from '../plant-context';
 import { useSettings } from '../settings/queries';
 
@@ -42,31 +42,20 @@ export function useReport(slug: string, query: Query, enabled = true) {
   });
 }
 
-/** Excel / PDF of the same report: the API streams the file (EXP-05). */
+/** Excel / PDF / Print of the same report: the API streams the file (EXP-05); the PDF is previewed before it is saved. */
 export function ExportButtons({ slug, query, disabled }: { slug: string; query: Query; disabled?: boolean }) {
   const { plant } = usePlant();
-  const [busy, setBusy] = useState<'xlsx' | 'pdf' | null>(null);
-  const go = async (format: 'xlsx' | 'pdf') => {
-    setBusy(format);
-    try {
-      await clientApi.download(`/plants/${plant.id}/reports/${slug}`, {
-        query: { ...query, format },
-        fallbackName: `${slug}.${format}`,
-      });
-    } catch (e) {
-      toast.error(errorMessage(e));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const file = (format: 'xlsx' | 'pdf') => ({ query: { ...query, format }, fallbackName: `${slug}.${format}` });
   return (
-    <div className="flex gap-2">
-      <Button variant="secondary" onClick={() => go('xlsx')} loading={busy === 'xlsx'} disabled={disabled}>
-        <FileSpreadsheet /> Excel
-      </Button>
-      <Button variant="secondary" onClick={() => go('pdf')} loading={busy === 'pdf'} disabled={disabled}>
-        <FileDown /> PDF
-      </Button>
+    <div className="no-print flex gap-2">
+      <ExportActions
+        fileName={slug}
+        title={REPORTS.find((r) => r.slug === slug)?.label ?? 'Report'}
+        disabled={disabled}
+        excel={() => clientApi.download(`/plants/${plant.id}/reports/${slug}`, file('xlsx'))}
+        pdf={async () => (await clientApi.fetchFile(`/plants/${plant.id}/reports/${slug}`, file('pdf'))).blob}
+        print={() => window.print()}
+      />
     </div>
   );
 }
