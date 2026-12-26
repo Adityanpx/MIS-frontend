@@ -2,6 +2,7 @@
 
 // The overview's card design. Both the plant-operator page and the Client Admin page draw their cards from here.
 import type { ReactNode } from 'react';
+import { Card } from '@/components/ui/card';
 import { fmtNum } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { PlantStatCard } from './plant-analytics';
@@ -9,12 +10,29 @@ import type { PlantStatCard } from './plant-analytics';
 const TITLE = 'text-brand-500 text-xl font-bold tracking-tight';
 export const grid = 'grid gap-3 sm:grid-cols-2 xl:grid-cols-4';
 
-export function GroupHead({ title, text }: { title: string; text: string }) {
+/** One overview group: a full-width card holding the group's title, its action buttons and its cards. */
+export function Section({
+  title,
+  text,
+  actions,
+  children,
+}: {
+  title: string;
+  text: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <div className="mt-8 mb-3 px-1">
-      <h2 className={TITLE}>{title}</h2>
-      <p className="text-ink-500 mt-0.5 text-xs">{text}</p>
-    </div>
+    <Card className="mt-6 p-4 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3 px-1">
+        <div>
+          <h2 className={TITLE}>{title}</h2>
+          <p className="text-ink-500 mt-0.5 text-xs">{text}</p>
+        </div>
+        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      </div>
+      {children}
+    </Card>
   );
 }
 

@@ -20,15 +20,8 @@ import { PortfolioSections } from './portfolio-sections';
 import { StatutoryComplianceAcross } from './statutory-compliance';
 import { BillingSummarySection } from '../om-billing/billing-summary';
 import { useOmSummary } from '../om-billing/hooks';
-import { GroupHead } from './cards';
+import { Section } from './cards';
 import { MaintenanceSections } from '../maintenance/maintenance-sections';
-
-function greeting(): string {
-  const h = Number(
-    new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false }).format(new Date()),
-  );
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-}
 
 // --- Submission chip colours ---
 const CHIP_COLOURS: Record<OverviewPlant['expected']['status'], string> = {
@@ -201,7 +194,7 @@ export function OverviewView() {
   return (
     <>
       <PageHeader
-        title={`${greeting()}${first ? `, ${first}` : ''}`}
+        title={first ? `Welcome ${first} !` : 'Welcome !'}
         subtitle={
           o
             ? `${profile?.tenant.displayName} · Portfolio overview · ${period.name} · ${period.dates}`
@@ -269,30 +262,26 @@ export function OverviewView() {
           />
 
           {f.sections.includes('statutory') && (
-            <>
-              <GroupHead
+            <Section
                 title="Statutory Compliance"
-                text="Bank guarantee, insurance, consents and licences of the selected plants"
-              />
+                text="Bank guarantee, insurance, consents and licences of the selected plants">
               <StatutoryComplianceAcross
                 plants={selected.map((p) => ({ plantId: p.plantId, name: p.name, code: p.code, capacityMld: p.capacityMld }))}
               />
-            </>
+            </Section>
           )}
 
           {f.sections.includes('billing') && (
-            <>
-              <GroupHead
+            <Section
                 title="Billing & Payment"
-                text="O&M contract billing summary, aging and balance tracking"
-              />
+                text="O&M contract billing summary, aging and balance tracking">
               <BillingSummarySection
                 summary={omSummary.data}
                 loading={omSummary.isLoading}
                 error={omSummary.isError}
                 query={omQuery}
               />
-            </>
+            </Section>
           )}
         </div>
       )}

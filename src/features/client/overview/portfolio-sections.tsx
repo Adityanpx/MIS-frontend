@@ -7,7 +7,7 @@ import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useDaily, type OverviewFilters, type PlantAnalytics } from './analytics';
-import { Big, ClickCard, grid, GroupHead, StatBox, StatCardView, Subtitle } from './cards';
+import { Big, ClickCard, grid, Section, StatBox, StatCardView, Subtitle } from './cards';
 import { fmtNum } from '@/lib/format';
 import { DetailModal } from './plant-detail-modal';
 import { portfolioCards, type PlantSection, type PortfolioCard, type StaffPortfolioCard } from './portfolio-cards';
@@ -73,18 +73,15 @@ export function PortfolioSections({
   return (
     <div className={cn('transition-opacity duration-300', q.isPlaceholderData && 'opacity-60')}>
       {has('key') && (
-        <>
-          <GroupHead title="Key Monitoring Parameters" text={`Performance totals for the selected plants · ${dates}`} />
+        <Section title="Key Monitoring Parameters" text={`Performance totals for the selected plants · ${dates}`}>
           <div className={grid}>{keyCards.map(view)}</div>
-        </>
+        </Section>
       )}
 
       {has('quality') && (
-        <>
-          <GroupHead
+        <Section
             title="Quality Control"
-            text="Inlet and outlet quality indicators (period average) for the selected plants"
-          />
+            text="Inlet and outlet quality indicators (period average) for the selected plants">
           {(['inlet', 'outlet'] as const).map((side) => (
             <div key={side}>
               <Subtitle>{side === 'inlet' ? 'Inlet Quality Parameters' : 'Outlet Quality Parameters'}</Subtitle>
@@ -95,47 +92,43 @@ export function PortfolioSections({
               )}
             </div>
           ))}
-        </>
+        </Section>
       )}
 
       {has('chemicals') && (
-        <>
-          <GroupHead title="Chemicals & Consumables" text="Quantities consumed in the period by the selected plants" />
+        <Section title="Chemicals & Consumables" text="Quantities consumed in the period by the selected plants">
           {cards.chemicals.length === 0 ? (
             <p className="text-ink-500 px-1 text-sm">No chemical consumption recorded.</p>
           ) : (
             <div className={grid}>{cards.chemicals.map(view)}</div>
           )}
-        </>
+        </Section>
       )}
 
       {has('staff') && (
-        <>
-          <GroupHead title="Staff Attendance" text="Average daily attendance of the selected plants' staff" />
+        <Section title="Staff Attendance" text="Average daily attendance of the selected plants' staff">
           {cards.staff.length === 0 ? (
             <p className="text-ink-500 px-1 text-sm">No attendance recorded for this period.</p>
           ) : (
             <div className={grid}>{cards.staff.map(staffView)}</div>
           )}
-        </>
+        </Section>
       )}
 
       {has('safety') && (
-        <>
-          <GroupHead title="Safety Items" text="Average safety items available at the selected plants" />
+        <Section title="Safety Items" text="Average safety items available at the selected plants">
           {cards.safety.length === 0 ? (
             <p className="text-ink-500 px-1 text-sm">No safety items recorded for this period.</p>
           ) : (
             <div className={grid}>{cards.safety.map(view)}</div>
           )}
-        </>
+        </Section>
       )}
 
       {maintenance}
 
       {has('expenses') && (
-        <>
-          <GroupHead title="Local Site Expenses" text="Cash spent at the selected plants in the period" />
+        <Section title="Local Site Expenses" text="Cash spent at the selected plants in the period">
           {!expense ? (
             <p className="text-ink-500 px-1 text-sm">No expenses recorded for this period.</p>
           ) : (
@@ -152,7 +145,7 @@ export function PortfolioSections({
               </ClickCard>
             </div>
           )}
-        </>
+        </Section>
       )}
 
       <DetailModal open={detail !== null} data={detail?.data ?? null} plantSections={detail?.sections} onOpenChange={(o) => !o && setDetail(null)} />

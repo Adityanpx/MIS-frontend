@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { useQueryState } from '../company-filter';
 import { useOverview } from '../engine-queries';
 import { parseFilters, resolvePeriod } from './analytics';
-import { Big, ClickCard, grid, GroupHead, StatBox, StatCardView, Subtitle } from './cards';
+import { Big, ClickCard, grid, Section, StatBox, StatCardView, Subtitle } from './cards';
 import { PlantDetailModal } from './plant-detail-modal';
 import { StatutoryComplianceSection } from './statutory-compliance';
 import { MaintenanceSections } from '../maintenance/maintenance-sections';
@@ -29,13 +29,6 @@ import {
   type UserGroupId,
 } from './plant-analytics';
 import { UserOverviewFilterBar } from './user-filters';
-
-function greeting(): string {
-  const h = Number(
-    new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false }).format(new Date()),
-  );
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-}
 
 function StaffCardView({ r, onOpen }: { r: PlantStaffRow; onOpen: () => void }) {
   const n = (v: number | null) => (v === null ? '—' : fmtNum(v, 0));
@@ -131,7 +124,7 @@ export function UserOverviewView() {
   return (
     <>
       <PageHeader
-        title={`${greeting()}${first ? `, ${first}` : ''}`}
+        title={first ? `Welcome ${first} !` : 'Welcome !'}
         subtitle={
           data?.plant ? `${data.plant.name} · ${period.name} · ${period.dates}` : (profile?.tenant.displayName ?? '')
         }
@@ -175,22 +168,19 @@ export function UserOverviewView() {
       ) : (
         <div className={cn('transition-opacity duration-300', q.isPlaceholderData && 'opacity-60')}>
           {show('key') && g.key.length > 0 && (
-            <>
-              <GroupHead
+            <Section
                 title="Key Monitoring Parameters"
-                text={`Daily figures for ${period.name} · ${period.dates}`}
-              />
+                text={`Daily figures for ${period.name} · ${period.dates}`}>
               <div className={grid}>
                 {g.key.map((c) => (
                   <StatCardView key={c.code} c={c} onOpen={() => open('key', c.code)} />
                 ))}
               </div>
-            </>
+            </Section>
           )}
 
           {show('quality') && (g.inlet.length > 0 || g.outlet.length > 0) && (
-            <>
-              <GroupHead title="Quality Control" text="Inlet and outlet quality parameters (period average)" />
+            <Section title="Quality Control" text="Inlet and outlet quality parameters (period average)">
               {g.inlet.length > 0 && (
                 <>
                   <Subtitle>Inlet Parameters</Subtitle>
@@ -211,76 +201,68 @@ export function UserOverviewView() {
                   </div>
                 </>
               )}
-            </>
+            </Section>
           )}
 
           {show('chemicals') && g.chemicals.length > 0 && (
-            <>
-              <GroupHead title="Chemicals & Consumables" text="Consumption against the contracted standard" />
+            <Section title="Chemicals & Consumables" text="Consumption against the contracted standard">
               <div className={grid}>
                 {g.chemicals.map((c) => (
                   <StatCardView key={c.code} c={c} onOpen={() => open('chemical', c.code)} />
                 ))}
               </div>
-            </>
+            </Section>
           )}
 
           {show('staff') && g.staff.length > 0 && (
-            <>
-              <GroupHead title="Staff Attendance" text="Strength, vacancies, leave and absence" />
+            <Section title="Staff Attendance" text="Strength, vacancies, leave and absence">
               <div className={grid}>
                 {g.staff.map((r) => (
                   <StaffCardView key={r.code} r={r} onOpen={() => open('staff', r.code)} />
                 ))}
               </div>
-            </>
+            </Section>
           )}
 
           {show('safety') && g.safety.length > 0 && (
-            <>
-              <GroupHead title="Safety Items" text="Available against the required standard" />
+            <Section title="Safety Items" text="Available against the required standard">
               <div className={grid}>
                 {g.safety.map((r) => (
                   <SafetyCardView key={r.code} r={r} onOpen={() => open('safety', r.code)} />
                 ))}
               </div>
-            </>
+            </Section>
           )}
 
           {maintenance}
 
           {show('expenses') && g.expenses && (
-            <>
-              <GroupHead title="Local Site Expenses" text="Site cash expenses for the period" />
+            <Section title="Local Site Expenses" text="Site cash expenses for the period">
               <div className={grid}>
                 <ExpenseCardView e={g.expenses} onOpen={() => open('expense', 'EXPENSE')} />
               </div>
-            </>
+            </Section>
           )}
 
           {show('statutory') && data?.plant && (
-            <>
-              <GroupHead
+            <Section
                 title="Statutory Compliance"
-                text="Bank Guarantee, Insurance, CTO, CTE, Labour Licence and Factory Licence expiry tracking"
-              />
+                text="Bank Guarantee, Insurance, CTO, CTE, Labour Licence and Factory Licence expiry tracking">
               <StatutoryComplianceSection plantId={data.plant.plantId} />
-            </>
+            </Section>
           )}
 
           {show('billing') && (
-            <>
-              <GroupHead
+            <Section
                 title="Billing & Payment"
-                text="O&M contract billing summary, aging and balance tracking"
-              />
+                text="O&M contract billing summary, aging and balance tracking">
               <BillingSummarySection
                 summary={omSummary.data}
                 loading={omSummary.isLoading}
                 error={omSummary.isError}
                 query={omQuery}
               />
-            </>
+            </Section>
           )}
         </div>
       )}

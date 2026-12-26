@@ -7,7 +7,7 @@ import { Modal } from '@/components/ui/dialog';
 import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import type { PeriodSel } from '../overview/analytics';
-import { Big, grid, GroupHead, StatBox } from '../overview/cards';
+import { Big, grid, Section, StatBox } from '../overview/cards';
 import { actionsOf, ActionForm, BreakdownForm, DetailView, HistoryView, inPeriod, StatusView } from './breakdown';
 import { EquipmentForm, RegisterView, RequestsView, ReviewView } from './equipment';
 import { useMaintenance, usePermissions } from './hooks';
@@ -141,12 +141,6 @@ export function MaintenanceSections({
 
   const records = data.plants.some((p) => can.records(p.id));
   const works = data.plants.some((p) => can.works(p.id));
-  const head = (name: string, text: string, actions: React.ReactNode) => (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <GroupHead title={name} text={text} />
-      <div className="mb-3 flex flex-wrap gap-2">{actions}</div>
-    </div>
-  );
   const top = (text: string, v: View, primary = false) => (
     <Button size="sm" variant={primary ? undefined : 'secondary'} onClick={() => setView(v)}>{text}</Button>
   );
@@ -154,29 +148,35 @@ export function MaintenanceSections({
   return (
     <>
       {showBreakdown && (
-        <>
-          {head('Breakdown Maintenance', 'Select a card for incident details.', (
+        <Section
+          title="Breakdown Maintenance"
+          text="Select a card for incident details."
+          actions={
             <>
               {records && top('Add Breakdown', { kind: 'breakdown' }, true)}
               {top('Status Update', { kind: 'status' })}
               {top('Equipment History', { kind: 'history' })}
               {top('Equipment Register', { kind: 'register' })}
             </>
-          ))}
+          }
+        >
           <div className={cardGrid}>
             {figures.breakdown.map((c) => <BreakdownCardView key={c.key} c={c} onOpen={(sub) => setView({ kind: 'detail', metric: c.key, sub })} />)}
           </div>
-        </>
+        </Section>
       )}
       {showPreventive && (
-        <>
-          {head('Preventive Maintenance', 'Planned inspections and servicing.', (
+        <Section
+          title="Preventive Maintenance"
+          text="Planned inspections and servicing."
+          actions={
             <>
               {top('PM Register', { kind: 'pmRegister' }, true)}
               {top('PM Plan', { kind: 'pmPlan', metric: 'all' })}
               {works && top('Add Equipment', { kind: 'pmNew' })}
             </>
-          ))}
+          }
+        >
           <div className={grid.replace('xl:grid-cols-4', 'xl:grid-cols-3')}>
             {figures.pm.map(([metric, name, value, caption]) => (
               <button key={metric} type="button" className={CARD} onClick={() => setView({ kind: 'pmPlan', metric })}>
@@ -186,7 +186,7 @@ export function MaintenanceSections({
               </button>
             ))}
           </div>
-        </>
+        </Section>
       )}
       <Modal
         open={view !== null}
