@@ -239,7 +239,8 @@ function limitValue(text: string | null): number | null {
 
 function qualityCards(side: 'inlet' | 'outlet', plants: DailyPlant[], stats: PlantAnalytics[]): PortfolioCard[] {
   const codes = new Map<string, QualityStat>();
-  for (const p of stats) for (const q of p[side] ?? []) if (!codes.has(q.code)) codes.set(q.code, q);
+  for (const p of stats)
+    for (const q of p[side] ?? []) if (q.code.toUpperCase() !== 'FC' && !codes.has(q.code)) codes.set(q.code, q);
 
   return [...codes.values()].map((meta) => {
     const own = stats.flatMap((p) => (p[side] ?? []).filter((q) => q.code === meta.code));

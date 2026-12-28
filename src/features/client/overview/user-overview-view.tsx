@@ -100,6 +100,10 @@ export function UserOverviewView() {
   const data = q.data;
   const g = data?.groups;
   const show = (id: UserGroupId) => groups.includes(id);
+  // Client asked for the FC (faecal coliform) card to be hidden; the 4 other cards are enough.
+  const notFc = (c: { code: string }) => c.code.toUpperCase() !== 'FC';
+  const inletCards = (g?.inlet ?? []).filter(notFc);
+  const outletCards = (g?.outlet ?? []).filter(notFc);
   const minDate = useMemo(
     () => (home.data?.plants ?? []).map((p) => p.misStart).sort()[0] ?? `${new Date().getFullYear() - 2}-01-01`,
     [home.data],
@@ -179,23 +183,23 @@ export function UserOverviewView() {
             </Section>
           )}
 
-          {show('quality') && (g.inlet.length > 0 || g.outlet.length > 0) && (
+          {show('quality') && (inletCards.length > 0 || outletCards.length > 0) && (
             <Section title="Quality Control" text="Inlet and outlet quality parameters (period average)">
-              {g.inlet.length > 0 && (
+              {inletCards.length > 0 && (
                 <>
                   <Subtitle>Inlet Parameters</Subtitle>
                   <div className={grid}>
-                    {g.inlet.map((c) => (
+                    {inletCards.map((c) => (
                       <StatCardView key={c.code} c={c} onOpen={() => open('quality', c.code)} />
                     ))}
                   </div>
                 </>
               )}
-              {g.outlet.length > 0 && (
+              {outletCards.length > 0 && (
                 <>
                   <Subtitle>Outlet Parameters</Subtitle>
                   <div className={grid}>
-                    {g.outlet.map((c) => (
+                    {outletCards.map((c) => (
                       <StatCardView key={c.code} c={c} onOpen={() => open('quality', c.code)} />
                     ))}
                   </div>
