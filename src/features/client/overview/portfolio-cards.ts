@@ -240,7 +240,7 @@ function limitValue(text: string | null): number | null {
 function qualityCards(side: 'inlet' | 'outlet', plants: DailyPlant[], stats: PlantAnalytics[]): PortfolioCard[] {
   const codes = new Map<string, QualityStat>();
   for (const p of stats)
-    for (const q of p[side] ?? []) if (q.code.toUpperCase() !== 'FC' && !codes.has(q.code)) codes.set(q.code, q);
+    for (const q of p[side] ?? []) if (!isFcParam(q) && !codes.has(q.code)) codes.set(q.code, q);
 
   return [...codes.values()].map((meta) => {
     const own = stats.flatMap((p) => (p[side] ?? []).filter((q) => q.code === meta.code));
@@ -525,4 +525,10 @@ export function portfolioCards(daily: OverviewDaily, selected: PlantAnalytics[])
     inlet: qualityCards('inlet', plants, stats),
     outlet: qualityCards('outlet', plants, stats),
   };
+}
+
+/** Faecal coliform: the client asked for this card to be hidden from the quality sections. */
+export function isFcParam(q: { code: string; name: string }): boolean {
+  const t = (s: string) => s.trim().toUpperCase();
+  return /^(FC|FECAL|FAECAL)/.test(t(q.code)) || /^(FC|FECAL|FAECAL)\b/.test(t(q.name));
 }

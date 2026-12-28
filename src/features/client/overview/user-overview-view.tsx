@@ -16,6 +16,7 @@ import { parseFilters, resolvePeriod } from './analytics';
 import { Big, ClickCard, grid, Section, StatBox, StatCardView, Subtitle } from './cards';
 import { PlantDetailModal } from './plant-detail-modal';
 import { StatutoryComplianceSection } from './statutory-compliance';
+import { isFcParam } from './portfolio-cards';
 import { MaintenanceSections } from '../maintenance/maintenance-sections';
 import { BillingSummarySection } from '../om-billing/billing-summary';
 import { useOmSummary } from '../om-billing/hooks';
@@ -101,7 +102,7 @@ export function UserOverviewView() {
   const g = data?.groups;
   const show = (id: UserGroupId) => groups.includes(id);
   // Client asked for the FC (faecal coliform) card to be hidden; the 4 other cards are enough.
-  const notFc = (c: { code: string }) => c.code.toUpperCase() !== 'FC';
+  const notFc = (c: { code: string; name: string }) => !isFcParam(c);
   const inletCards = (g?.inlet ?? []).filter(notFc);
   const outletCards = (g?.outlet ?? []).filter(notFc);
   const minDate = useMemo(
