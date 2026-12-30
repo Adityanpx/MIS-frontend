@@ -7,13 +7,13 @@ import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useDaily, type OverviewFilters, type PlantAnalytics } from './analytics';
+import { AttendanceSection } from '../attendance/attendance-section';
 import { Big, ClickCard, grid, Section, StatBox, StatCardView, Subtitle } from './cards';
 import { fmtNum } from '@/lib/format';
 import { DetailModal } from './plant-detail-modal';
-import { portfolioCards, type PlantSection, type PortfolioCard, type StaffPortfolioCard } from './portfolio-cards';
+import { portfolioCards, type PlantSection, type PortfolioCard } from './portfolio-cards';
 
 const KINDS = ['treated', 'power', 'dg', 'biogas', 'chemical', 'inlet', 'outlet', 'staff', 'safety', 'expense'];
-const num = (v: number | null) => (v === null ? '—' : fmtNum(v, 0));
 const money = (v: number | null) => (v === null ? '—' : `₹ ${fmtNum(v, 0)}`);
 
 /** Period totals and water quality of the selected plants. Every card opens its day-by-day popup. */
@@ -56,17 +56,6 @@ export function PortfolioSections({
   const view = (c: PortfolioCard) => <StatCardView key={c.card.code} c={c.card} onOpen={() => setDetail({ data: c.detail, sections: c.plantSections })} />;
   const open = (c: { detail: PortfolioCard['detail']; plantSections: PlantSection[] }) =>
     setDetail({ data: c.detail, sections: c.plantSections });
-  const staffView = (r: StaffPortfolioCard) => (
-    <ClickCard key={r.code} title={r.name} onClick={() => open(r)}>
-      <Big value={num(r.present)} unit="Nos" />
-      <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-        <StatBox label="Total" value={num(r.total)} unit="Nos" />
-        <StatBox label="Vacant" value={num(r.vacant)} unit="Nos" />
-        <StatBox label="On-Leave" value={num(r.leave)} unit="Nos" />
-        <StatBox label="Absent" value={num(r.absent)} unit="Nos" danger />
-      </div>
-    </ClickCard>
-  );
   const expense = cards.expense;
   const keyCards = [cards.treated, cards.power, cards.dg, cards.biogas];
 
@@ -106,13 +95,12 @@ export function PortfolioSections({
       )}
 
       {has('staff') && (
-        <Section title="Staff Attendance" text="Average daily attendance of the selected plants' staff">
-          {cards.staff.length === 0 ? (
-            <p className="text-ink-500 px-1 text-sm">No attendance recorded for this period.</p>
-          ) : (
-            <div className={grid}>{cards.staff.map(staffView)}</div>
-          )}
-        </Section>
+        <AttendanceSection
+          from={from}
+          to={to}
+          plantIds={plants.map((p) => p.plantId)}
+          text="Marked attendance of the selected plants' staff"
+        />
       )}
 
       {has('safety') && (

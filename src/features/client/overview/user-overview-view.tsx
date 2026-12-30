@@ -17,6 +17,7 @@ import { Big, ClickCard, grid, Section, StatBox, StatCardView, Subtitle } from '
 import { PlantDetailModal } from './plant-detail-modal';
 import { StatutoryComplianceSection } from './statutory-compliance';
 import { isFcParam } from './portfolio-cards';
+import { AttendanceSection } from '../attendance/attendance-section';
 import { MaintenanceSections } from '../maintenance/maintenance-sections';
 import { BillingSummarySection } from '../om-billing/billing-summary';
 import { useOmSummary } from '../om-billing/hooks';
@@ -26,25 +27,9 @@ import {
   type DailyReq,
   type PlantExpenses,
   type PlantSafetyRow,
-  type PlantStaffRow,
   type UserGroupId,
 } from './plant-analytics';
 import { UserOverviewFilterBar } from './user-filters';
-
-function StaffCardView({ r, onOpen }: { r: PlantStaffRow; onOpen: () => void }) {
-  const n = (v: number | null) => (v === null ? '—' : fmtNum(v, 0));
-  return (
-    <ClickCard title={r.name} onClick={onOpen}>
-      <Big value={n(r.present)} unit="Nos" />
-      <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-        <StatBox label="Total" value={n(r.total)} unit="Nos" />
-        <StatBox label="Vacant" value={n(r.vacant)} unit="Nos" />
-        <StatBox label="On-Leave" value={n(r.leave)} unit="Nos" />
-        <StatBox label="Absent" value={n(r.absent)} unit="Nos" danger />
-      </div>
-    </ClickCard>
-  );
-}
 
 function SafetyCardView({ r, onOpen }: { r: PlantSafetyRow; onOpen: () => void }) {
   const n = (v: number | null) => (v === null ? '—' : fmtNum(v, 0));
@@ -219,14 +204,8 @@ export function UserOverviewView() {
             </Section>
           )}
 
-          {show('staff') && g.staff.length > 0 && (
-            <Section title="Staff Attendance" text="Strength, vacancies, leave and absence">
-              <div className={grid}>
-                {g.staff.map((r) => (
-                  <StaffCardView key={r.code} r={r} onOpen={() => open('staff', r.code)} />
-                ))}
-              </div>
-            </Section>
+          {show('staff') && data?.plant && (
+            <AttendanceSection from={period.from} to={period.to} plantIds={[data.plant.plantId]} text="Daily staff attendance marking, replacements and salary" />
           )}
 
           {show('safety') && g.safety.length > 0 && (
