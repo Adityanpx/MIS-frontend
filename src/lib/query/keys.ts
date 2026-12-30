@@ -56,6 +56,11 @@ export const qk = {
     breakdown: (plantId: string, id: string) => ['c', 'plant', plantId, 'maintenance', 'breakdowns', id] as const,
     equipment: (plantId: string) => ['c', 'plant', plantId, 'maintenance', 'equipment'] as const,
     equipmentById: (plantId: string, id: string) => ['c', 'plant', plantId, 'maintenance', 'equipment', id] as const,
+    // Staff attendance register
+    attendanceSummary: (from: string, to: string, plants: string) => ['c', 'attendance', 'summary', from, to, plants] as const,
+    attendanceAll: ['c', 'attendance'] as const,
+    attendanceRegister: (plantId: string, category: string, month: string) =>
+      ['c', 'attendance', 'register', plantId, category, month] as const,
     // O&M Billing
     omBills: (query: Record<string, unknown>) => ['c', 'om-billing', 'bills', query] as const,
     omBill: (id: string) => ['c', 'om-billing', 'bill', id] as const,

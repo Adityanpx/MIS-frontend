@@ -6,3 +6,4 @@ export * from './settings';
 export * from './logsheet';
 export * from './dashboard';
 export * from './om-billing';
+export * from './attendance';
